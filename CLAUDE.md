@@ -9,7 +9,7 @@ PlatformIO is the build system. The emitter firmware is the PlatformIO project i
 ```bash
 # Run all native tests (fast — runs on host, no hardware needed).
 # native_debug ignores test_main_cycle, which runs in the native_cycle_* environments.
-pio test -d emitter -e native_debug -e native_cycle_oregon -e native_cycle_oregon_vcc -e native_cycle_oregon_divider -e native_cycle_lacrosse -e native_cycle_x10
+pio test -d emitter -e native_debug -e native_cycle_oregon -e native_cycle_oregon_vcc -e native_cycle_oregon_divider -e native_cycle_lacrosse -e native_cycle_x10 -e native_cycle_ds18b20
 
 # Run a single test suite
 pio test -d emitter -e native_debug -f test_oregon
