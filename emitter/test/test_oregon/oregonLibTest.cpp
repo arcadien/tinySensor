@@ -205,7 +205,7 @@ void Expect_messages_to_have_preamble_and_postamble() {
  * byte 6   : sign (bit 3) | humidity units << 4
  * byte 7   : humidity tens (comfort nibble 0)
  * byte 8   : pressure hPa - 795, clamped 0-255 (BTHR918)
- * byte 9   : weather prediction (BTHR918)
+ * byte 9   : weather prediction (BTHR918), CRC-8 (THGR228N)
  * checksum : nibbles 13-14 (THN132N), byte 8 (THGR228N), byte 10 (BTHR918)
  */
 struct TemperatureCase {
@@ -580,7 +580,7 @@ struct ReferenceCase {
 static const ReferenceCase referenceCases[] = {
     {"thn132n", 1, 0x3C, true, TEMP, -10.2f, 0, 0, "EA4C103C2410D803000000"},
     {"thgr228n", 3, 0xC4, false, TEMP | HUM, 21.5f, 67, 0,
-     "1A2D40C450217006390000"},
+     "1A2D40C450217006399D00"},
     {"bthr918", 3, 0x7E, true, TEMP | HUM | PRES, 21.5f, 60, 1013,
      "5A5D407E54210006DA605F"},
 };
@@ -635,6 +635,64 @@ void Expect_reused_instance_to_carry_no_bits_over() {
   }
 }
 
+// FUNC-OREGON-016: THGR228N inputs and the CRC expected in byte 9.
+// The real THGN132N example 1A2D10013119000626 (0xBE) sets bit 0 of byte 4,
+// which no encoder input sets: its case clears that bit (byte 4 0x30,
+// checksum 0x25) and expects the CRC of that payload with the same algorithm
+// (polynomial 0x07, init 0x42, nibbles 1-5 and 8-15, 8 zero bits): 0xD9.
+struct CrcCase {
+  const char *id;
+  uint8_t channel, rollingCode;
+  float temperature;
+  uint8_t humidity;
+  uint8_t crc;
+};
+
+static const CrcCase crcCases[] = {
+    {"1A2D40C45021700639-gives-9D", 3, 0xC4, 21.5f, 67, 0x9D},
+    {"1A2D10013019000625-gives-D9", 1, 0x01, 19.3f, 60, 0xD9},
+};
+
+static void LoadCrcCase(OregonV3 &oregonv3, const CrcCase &c) {
+  oregonv3.SetChannel(c.channel);
+  oregonv3.SetRollingCode(c.rollingCode);
+  oregonv3.SetBatteryLow(false);
+  oregonv3.SetTemperature(c.temperature);
+  oregonv3.SetHumidity(c.humidity);
+}
+
+// @req FUNC-OREGON-016
+void Expect_thgr228n_crc_in_byte_9_and_byte_10_zero() {
+  for (const CrcCase &c : crcCases) {
+    // Given
+    OregonV3 oregonv3(&TestHal);
+    LoadCrcCase(oregonv3, c);
+
+    // When
+    oregonv3.FinalizeMessage();
+
+    // Then
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(c.crc, oregonv3.GetMessage()[9], c.id);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, oregonv3.GetMessage()[10], c.id);
+  }
+}
+
+// @req FUNC-OREGON-015
+void Expect_reused_instance_to_recompute_the_crc() {
+  // Given
+  OregonV3 oregonv3(&TestHal);
+  LoadCrcCase(oregonv3, crcCases[0]);
+  oregonv3.Send();
+  LoadCrcCase(oregonv3, crcCases[1]);
+
+  // When
+  oregonv3.Send();
+
+  // Then
+  TEST_ASSERT_EQUAL_HEX8(crcCases[1].crc, oregonv3.GetMessage()[9]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, oregonv3.GetMessage()[10]);
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
 
@@ -662,6 +720,9 @@ int main(int, char **) {
 
   RUN_TEST(Expect_payload_to_match_rflink_reference);
   RUN_TEST(Expect_reused_instance_to_carry_no_bits_over);
+  RUN_TEST(Expect_reused_instance_to_recompute_the_crc);
+
+  RUN_TEST(Expect_thgr228n_crc_in_byte_9_and_byte_10_zero);
 
   return UNITY_END();
 }
