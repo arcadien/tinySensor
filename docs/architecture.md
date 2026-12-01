@@ -1,6 +1,6 @@
 # Architecture
 
-_Last updated: 2026-12-01 — [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) (THGN132N high/low pulse split: level-aware Oregon delays in Attiny84aHal)_
+_Last updated: 2026-12-02 — [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) (THGN132N split as a rising-edge shift in Attiny84aHal, replacing per-level delays)_
 
 Emitter firmware paths (`src/`, `include/`, `test/`, `platformio.ini`) are relative to `emitter/`; `lib/` is at the repository root, shared with `tinyDecoders/`.
 
@@ -72,7 +72,7 @@ Protocol encoders and sensor wrappers that use the HAL receive `Hal*` at constru
 
 ## Oregon on-air timing
 
-`Delay512Us()` / `Delay1024Us()` are used only by `OregonV3` and stand for the Oregon half-bit and full bit ([FUNC-OREGON-001](../requirements/functional.md#func-oregon-001)). The RAR502 base station needs the THGN132N high/low split (high pulses shorter, low pulses longer; bench, 2026-12-01), not only the right mean. `Attiny84aHal` therefore picks each delay by the radio level it last wrote: `RadioGoHigh/Low` record the level, and `Delay512Us()` / `Delay1024Us()` wait the high or the low duration for that level. `Hal`, `OregonV3` and `TestHal_` do not change: the encoder still calls the same sequence (H-D-L-P-H-D for a zero bit), and `TestHal_` tokens `D` / `P` keep their meaning. At 1 MHz, each delay is followed by the virtual call and the `RadioGoHigh/Low` GPIO write (~50 µs on air, bench 2026-12-01), so each of the four delay values is the target on-air pulse minus that overhead; they are bench-calibrated (debug receiver, RXB6 < 1 m) and only valid at F_CPU = 1 MHz ([PLAT-POWER-005](../requirements/platform.md#plat-power-005)). The level lives in the HAL rather than in a new `Hal` method because the HAL already owns the on-air calibration and drives the radio pin; the split is a microsecond property that only the bench can check.
+`Delay512Us()` / `Delay1024Us()` are used only by `OregonV3` and stand for the Oregon half-bit and full bit ([FUNC-OREGON-001](../requirements/functional.md#func-oregon-001)). The RAR502 base station needs the THGN132N high/low split (high pulses shorter, low pulses longer), not only the right mean. The split is a constant shift of each rising edge (486 − 393 ≈ 976 − 888 ≈ 90 µs), not a ratio per pulse length: `OregonV3` emits Manchester per bit, so a long on-air pulse is often two half-bit delays at the same level (`RadioGoHigh` while already high), and trimming each delay by level broke those merged pulses (no frame decoded, bench 2026-12-01). `Attiny84aHal` therefore keeps symmetric `Delay512Us()` / `Delay1024Us()` (on air pair means 488 / 976 µs) and, in `RadioGoHigh` only when the pin is low (a real rising edge), waits a rising-edge delay (~90 µs) before setting the pin; the next delay at high level is shortened by the same amount, so the bit clock is unchanged. Net: every high run −Δ, every low run +Δ, pair sums unchanged. `RadioGoHigh` while already high: no wait, no trim. `Hal`, `OregonV3` and `TestHal_` do not change (H-D-L-P-H-D for a zero bit; tokens `D` / `P` keep their meaning). All values include the call and GPIO-write overhead at 1 MHz, are bench-calibrated (debug receiver, RXB6 < 1 m) and only valid at F_CPU = 1 MHz ([PLAT-POWER-005](../requirements/platform.md#plat-power-005)). The shift lives in the HAL rather than in a new `Hal` method because the HAL already owns the on-air calibration and drives the radio pin; the split is a microsecond property that only the bench can check.
 
 ## Main loop structure
 
@@ -185,7 +185,7 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 
 | Requirement | Component(s) | Notes |
 |-------------|-------------|-------|
-| [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) | `OregonV3`, `Attiny84aHal` | Zero bit HAL call sequence H-D-L-P-H-D (half-bit, full bit, half-bit); on air, pairs 976 / 1952 µs ± 2 % with the THGN132N split (high 393 / 888, low 577 / 1066 µs) through the level-aware `Attiny84aHal` delays (see *Oregon on-air timing*) |
+| [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) | `OregonV3`, `Attiny84aHal` | Zero bit HAL call sequence H-D-L-P-H-D (half-bit, full bit, half-bit); on air, pairs 976 / 1952 µs ± 2 % with the THGN132N split (high 393 / 888, low 577 / 1066 µs) through symmetric `Attiny84aHal` delays plus a rising-edge shift in `RadioGoHigh` (see *Oregon on-air timing*) |
 | [FUNC-OREGON-002](../requirements/functional.md#func-oregon-002) | `OregonV3` | One bit HAL call sequence L-D-H-P-L-D, same durations as FUNC-OREGON-001 |
 | [FUNC-OREGON-003](../requirements/functional.md#func-oregon-003) | `OregonV3` | Byte serialisation: LSB nibble before MSB nibble |
 | [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004) | `OregonV3` | Frame structure: 3-byte preamble + payload + 1-byte postamble |
