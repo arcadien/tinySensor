@@ -1,7 +1,7 @@
 <!-- @req PLAT-POWER-006 -->
 # Bench test PLAT-POWER-006 — switched 5 V module on PB2 (LM35 variant only)
 
-Requirement: [PLAT-POWER-006](../../requirements/platform.md#plat-power-006). Manual test, run before each release, at step **B9** ([bring-up.md](bring-up.md)); add a line to *Results* for each release.
+Requirement: [PLAT-POWER-006](../../requirements/platform.md#plat-power-006). Manual test, run before each release, at step **B11** ([bring-up.md](bring-up.md)); add a line to *Results* for each release.
 
 ## Equipment
 - A board built per `hardware/tinysensor/VARIANTE_LM35.md`, with `USE_SWITCHED_5V`; a multimeter.

@@ -1,0 +1,27 @@
+<!-- @req FUNC-OREGON-017 -->
+# Bench test FUNC-OREGON-017 — tinySensor shown by an original Oregon base station
+
+Requirement: [FUNC-OREGON-017](../../requirements/functional.md#func-oregon-017). Manual test, run before each release, at step **B10** ([bring-up.md](bring-up.md)); add a line to *Results* for each release.
+
+## Equipment
+- The board under test, flashed with an Oregon build sending THGR228N frames (temperature + humidity), on channel 3.
+- An Oregon Scientific RAR502 base station (it already shows a THGN132N on channel 1 and a THGR122N on channel 2).
+- An RFLink gateway / Home Assistant, or the receiver (step A), to read the frame values.
+
+## Setup
+1. Board within 3 m of the base station.
+
+## Steps
+1. Power-cycle the base station (batteries out, then in): it searches for sensors for a few minutes.
+2. Within 1 minute, reset the board (power-cycle it).
+3. Wait up to 10 minutes, watching channel 3 on the base station.
+4. Note the temperature and humidity shown, and those of the same frame on RFLink / Home Assistant.
+
+## Pass criteria
+- Channel 3 shows the board within 10 minutes.
+- Its temperature and humidity match the RFLink / Home Assistant values of the frame (temperature ± 0.1 °C, humidity ± 1 %).
+
+## Results
+| Date | Release (tag / commit) | Board | Shown on ch 3 | T / H (base) | T / H (RFLink / HA) | Pass | By | Notes |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-01 | firmware before the fix | mushroom (v2.2) | no | — | — | FAIL | — | Suspected: no CRC in byte 9, bits at ~893 Hz |
