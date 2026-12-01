@@ -1,6 +1,6 @@
 # Architecture
 
-_Last updated: 2026-11-28 — [CONF-BUILD-016](../requirements/configuration.md#conf-build-016) (per-board temperature offset)_
+_Last updated: 2026-12-01 — [FUNC-OREGON-016](../requirements/functional.md#func-oregon-016), [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) (Oregon base station compatibility: CRC-8, 1024 Hz on air)_
 
 Emitter firmware paths (`src/`, `include/`, `test/`, `platformio.ini`) are relative to `emitter/`; `lib/` is at the repository root, shared with `tinyDecoders/`.
 
@@ -40,7 +40,7 @@ graph TD
 | `Hal` | Pure-virtual interface isolating all hardware I/O | — |
 | `Attiny84aHal` | ATtiny84a production implementation of Hal | — |
 | `TestHal_` | Host-native stub; records HAL calls as char tokens in `Orders` vector | — |
-| `OregonV3` | Encodes temperature/humidity/pressure into Oregon Scientific v2.1 frames (bit doubling, despite the class name) in the layout RFLink `Plugin_048.c` decodes: sync nibble in byte 0, IDs `EA4C`/`1A2D`/`5A5D`, rolling code byte 3, flags nibble 8, pressure byte 8 = hPa − 795 | — |
+| `OregonV3` | Encodes temperature/humidity/pressure into Oregon Scientific v2.1 frames (bit doubling, despite the class name) in the layout RFLink `Plugin_048.c` decodes: sync nibble in byte 0, IDs `EA4C`/`1A2D`/`5A5D`, rolling code byte 3, flags nibble 8, pressure byte 8 = hPa − 795, CRC-8 byte 9 on `1A2D` frames | — |
 | `LacrosseWS7000` | Encodes temperature/humidity/pressure/luminosity into Lacrosse WS7000 frames | — |
 | `x10rf` | Encodes meter readings into X10 RF frames (battery voltage, analog sensors); routes all timing through Hal X10 delay methods | [FUNC-X10-005](../requirements/functional.md#func-x10-005), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
 | `BMx280` | Abstracts BMP280/BME280 I2C sensor behind a common interface; no `Hal*`, hardware access delegated to SparkFun BME280 over TinyI2C; file-scope object in `main.cpp` | [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
@@ -69,6 +69,10 @@ graph TD
 | `Receiver` (tinyDecoders) | `ReceiverHal*` (compile-time alias: `AtmegaReceiverHal` on ATmega328P and ATmega32U4, `TestReceiverHal` on native) | constructor |
 
 Protocol encoders and sensor wrappers that use the HAL receive `Hal*` at construction; a wrapper whose bus access is delegated to a third-party driver (`BMx280`) receives none. None accesses AVR registers directly, except register addresses passed to a third-party bus driver (`Ds18b20`).
+
+## Oregon on-air timing
+
+`Delay512Us()` / `Delay1024Us()` are used only by `OregonV3` and stand for the Oregon half-bit and full bit ([FUNC-OREGON-001](../requirements/functional.md#func-oregon-001)). At 1 MHz, each delay is followed by the virtual call and the `RadioGoHigh/Low` GPIO write, which stretched the half-bit to ~560 µs on air (bench, 2026-12-01, vs 488 µs for a real THGN132N). `Attiny84aHal` therefore shortens both delays by the measured overhead so that the on-air half-bit and full bit land at 488 / 976 µs ± 2 %; the compensation is bench-calibrated (debug receiver, high+low pair / 2) and only valid at F_CPU = 1 MHz ([PLAT-POWER-005](../requirements/platform.md#plat-power-005)). Renaming the two methods to half-bit / full-bit names is allowed (only `OregonV3` and `TestHal_` implement or call them); `TestHal_` tokens `D` / `P` keep their meaning.
 
 ## Main loop structure
 
@@ -181,8 +185,8 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 
 | Requirement | Component(s) | Notes |
 |-------------|-------------|-------|
-| [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) | `OregonV3` | Zero bit HAL call sequence (H-D512-L-D1024-H-D512) |
-| [FUNC-OREGON-002](../requirements/functional.md#func-oregon-002) | `OregonV3` | One bit HAL call sequence (L-D512-H-D1024-L-D512) |
+| [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) | `OregonV3` | Zero bit HAL call sequence H-D-L-P-H-D (half-bit, full bit, half-bit); on air 488 / 976 µs ± 2 % through the `Attiny84aHal` delays (see *Oregon on-air timing*) |
+| [FUNC-OREGON-002](../requirements/functional.md#func-oregon-002) | `OregonV3` | One bit HAL call sequence L-D-H-P-L-D, same durations as FUNC-OREGON-001 |
 | [FUNC-OREGON-003](../requirements/functional.md#func-oregon-003) | `OregonV3` | Byte serialisation: LSB nibble before MSB nibble |
 | [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004) | `OregonV3` | Frame structure: 3-byte preamble + payload + 1-byte postamble |
 | [FUNC-OREGON-005](../requirements/functional.md#func-oregon-005) | `OregonV3` | Positive temperature rounded to the nearest tenth, clamped to 99.9 °C, then split: tenths byte 4 high, units byte 5 low, tens byte 5 high (nibbles 9–11) |
@@ -195,7 +199,9 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [FUNC-OREGON-012](../requirements/functional.md#func-oregon-012) | `OregonV3` | Device ID with sync nibble (`EA4C`/`1A2D`/`5A5D`) selected by FinalizeMessage() from messageStatus; checksum at nibbles 13, 16 or 20 |
 | [FUNC-OREGON-013](../requirements/functional.md#func-oregon-013) | `OregonV3` | messageStatus bit-field (bit0=temp, bit1=humi, bit2=press) |
 | [FUNC-OREGON-014](../requirements/functional.md#func-oregon-014) | `OregonV3` | Full frame matches the Oregon v2.1 reference payloads decoded by RFLink |
-| [FUNC-OREGON-015](../requirements/functional.md#func-oregon-015) | `OregonV3` | Reused instance: setters replace their field (sign bit, channel nibble), checksum rewritten |
+| [FUNC-OREGON-015](../requirements/functional.md#func-oregon-015) | `OregonV3` | Reused instance: setters replace their field (sign bit, channel nibble), checksum and CRC rewritten |
+| [FUNC-OREGON-016](../requirements/functional.md#func-oregon-016) | `OregonV3` | FinalizeMessage() writes the CRC-8 (poly 0x07, init 0x42, bits shifted in, 8 zero bits) of nibbles 1–5 and 8–15 into byte 9 for `1A2D` only; byte 10 = 0x00; `EA4C`/`5A5D` unchanged |
+| [FUNC-OREGON-017](../requirements/functional.md#func-oregon-017) | `OregonV3` / `Attiny84aHal` | System-level: frame content (FUNC-OREGON-016) and on-air timing (FUNC-OREGON-001/002) together; checked on a RAR502 base station (bench) |
 | [FUNC-LACROSSE-001](../requirements/functional.md#func-lacrosse-001) | `LacrosseWS7000` | Preamble is exactly 10 consecutive zero bits, then a one start bit |
 | [FUNC-LACROSSE-002](../requirements/functional.md#func-lacrosse-002) | `LacrosseWS7000` | Sensor-type nibble encoding: 0=temp, 1=T+H, 4=T+H+P, 5=lux, F=unknown |
 | [FUNC-LACROSSE-003](../requirements/functional.md#func-lacrosse-003) | `LacrosseWS7000` | Address (0–7) in bits 0–2; negative temperature sign in bit 3 of second nibble |
@@ -255,7 +261,7 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [PLAT-POWER-002](../requirements/platform.md#plat-power-002) | `Attiny84aHal` / `main.cpp` | PA2 (SENSOR_VCC) driven high before first sensor read; driven low after last transmission |
 | [PLAT-POWER-003](../requirements/platform.md#plat-power-003) | `Attiny84aHal` | PRR bits for USI/Timer0/Timer1/ADC set in sleep(); PA2 and PB0 outputs held low, PA3–PA6 and PA0/PA1 inputs without pull-up, PB3 pulled up, PB2 pulled up unless `USE_SWITCHED_5V`, PA7/PB1 keep their last level; all restored on wake |
 | [PLAT-POWER-004](../requirements/platform.md#plat-power-004) | `main.cpp` | TRANSMIT_WITH_LED macro wraps every Send(): LedOn() before, LedOff() + Delay30ms() after |
-| [PLAT-POWER-005](../requirements/platform.md#plat-power-005) | `Attiny84aHal` / `platformio.ini` | ATtiny84a at F_CPU = 1 000 000 L; all HAL delay methods calibrated to this frequency |
+| [PLAT-POWER-005](../requirements/platform.md#plat-power-005) | `Attiny84aHal` / `platformio.ini` | ATtiny84a at F_CPU = 1 000 000 L; all HAL delay methods calibrated to this frequency, the Oregon ones net of call/GPIO overhead |
 | [PLAT-POWER-006](../requirements/platform.md#plat-power-006) | `Attiny84aHal` | `USE_SWITCHED_5V`: PORTB.2 cleared in constructor; PowerOnSensors() sets DDRB.2 (PB2 low, PNP on), PowerOffSensors() clears it (high impedance) |
 | [PLAT-POWER-007](../requirements/platform.md#plat-power-007) | board (`hardware/tinysensor`) | Board requirement, every board (v2.2: pull-ups to SENSOR_VCC, bench sheet `tests/bench/PLAT-POWER-007.md`); on v3.0: I2C pull-ups R3 (SCL, PA4) / R2 (SDA, PA6), sensor side of the R9/R10 330 Ω series resistors and 1-Wire pull-up R6 (PA3), 4.7 kΩ to SENSOR_VCC (PA2); buses unpowered while PA2 is low. Firmware side: no internal pull-up on these pins ([PLAT-POWER-008](../requirements/platform.md#plat-power-008)); PA3 released after the DS18B20 read ([TECH-SENSOR-001](../requirements/technical.md#tech-sensor-001), draft, not implemented) |
 | [PLAT-ISP-001](../requirements/platform.md#plat-isp-001) | board (`hardware/tinysensor`) | v3.0: R9 (SCL) / R10 (SDA) 330 Ω between the MCU pins (nets `SCK` / `MOSI`, ISP header J6) and the sensor connectors (nets `SCL` / `SDA`), pull-ups R3 / R2 on the sensor side |
