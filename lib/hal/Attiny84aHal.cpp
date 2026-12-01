@@ -163,9 +163,9 @@ void Attiny84aHal::LedOff() {
 // OREGON_RISE_SHIFT_US and the next delay shortened by as much, so high runs
 // are shorter, low runs longer, the bit clock unchanged (merged half-bits
 // included). Values include call + GPIO overhead, bench calibrated at 1 MHz.
-#define OREGON_HALF_US 435
-#define OREGON_FULL_US 939
-#define OREGON_RISE_SHIFT_US 88
+#define OREGON_HALF_US 419
+#define OREGON_FULL_US 921
+#define OREGON_RISE_SHIFT_US 65
 
 void Attiny84aHal::RadioGoLow() {
   PORTB &= ~(1 << TX_RADIO_PIN);
