@@ -32,6 +32,11 @@
 #define BATTERY_DIVIDER 1
 #endif
 
+// CONF-BUILD-016: per-board temperature correction in degrees C
+#if !defined(TEMPERATURE_OFFSET)
+#define TEMPERATURE_OFFSET 0
+#endif
+
 #if defined(OREGON_NO_PRESSURE) && !defined(USE_OREGON)
 #error "CONF-BUILD-013: OREGON_NO_PRESSURE requires USE_OREGON"
 #endif

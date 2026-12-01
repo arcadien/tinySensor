@@ -84,7 +84,7 @@ static Measurements ReadEnvironment(Hal *hal) {
 #if defined(USE_BME280) || defined(USE_BMP280)
   bmx280.Begin();
   hal->Delay30ms();
-  m.SetTemperature(bmx280.GetTemperature());
+  m.SetTemperature(bmx280.GetTemperature() + TEMPERATURE_OFFSET);
 #if defined(USE_BME280)
   m.SetHumidity(bmx280.GetHumidity());
 #if !defined(OREGON_NO_PRESSURE)  // CONF-BUILD-013: THGR228N frame
@@ -99,7 +99,7 @@ static Measurements ReadEnvironment(Hal *hal) {
   ds18b20sensor.Convert();
   int16_t temp = ds18b20sensor.Read();
   if (temp != 0) {  // 0 = read error
-    m.SetTemperature((float)temp);
+    m.SetTemperature((float)temp + TEMPERATURE_OFFSET);
   }
 #endif
   (void)hal;  // unused when no environment sensor is fitted

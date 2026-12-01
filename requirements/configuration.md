@@ -132,11 +132,11 @@
 
 **Status:** validated
 
-**Dependencies:** [CONF-BUILD-003](#conf-build-003), [CONF-BUILD-005](#conf-build-005), [CONF-BUILD-007](#conf-build-007), [CONF-BUILD-008](#conf-build-008), [CONF-BUILD-012](#conf-build-012), [CONF-BUILD-013](#conf-build-013)
+**Dependencies:** [CONF-BUILD-003](#conf-build-003), [CONF-BUILD-005](#conf-build-005), [CONF-BUILD-007](#conf-build-007), [CONF-BUILD-008](#conf-build-008), [CONF-BUILD-012](#conf-build-012), [CONF-BUILD-013](#conf-build-013), [CONF-BUILD-016](#conf-build-016)
 
 **Verification:** build — `pio run -d emitter -e mushroom`
 
-**Description:** The `mushroom` board is a cut-down v2.2 with a BME280. Its 18650 is charged by a TP4056, and a 3.3 V buck-boost supplies VCC, so VCC is not the battery voltage and PA1 reads half of it. It sends Oregon temperature and humidity without pressure on channel 3 with rolling code 0x3C. The X10 meter 7 reports the battery through a divider of 2 every 5 minutes. The low-battery threshold is 3000 mV, so the discharge stays tracked down to 3.0 V while the buck-boost keeps VCC steady. The 1.1 V reference is calibrated at 1104 mV (4040 mV measured on J13 against 4026 mV reported). The environment is part of the default build, and the environment docs list it with its battery and threshold.
+**Description:** The `mushroom` board is a cut-down v2.2 with a BME280. Its 18650 is charged by a TP4056, and a 3.3 V buck-boost supplies VCC, so VCC is not the battery voltage and PA1 reads half of it. It sends Oregon temperature and humidity without pressure on channel 3 with rolling code 0x3C. The X10 meter 7 reports the battery through a divider of 2 every 5 minutes. The low-battery threshold is 3000 mV, so the discharge stays tracked down to 3.0 V while the buck-boost keeps VCC steady. The 1.1 V reference is calibrated at 1104 mV (4040 mV measured on J13 against 4026 mV reported). The temperature is corrected by +0.9 °C (`TEMPERATURE_OFFSET=0.9`): side by side with two reference thermometers (comparison ended 2026-12-01), the BME280 read 0.9 °C low, which is within its tolerance. The environment is part of the default build, and the environment docs list it with its battery and threshold.
 
 ### CONF-BUILD-015
 **Title:** CI runs every emitter native test environment and builds every emitter board environment
@@ -148,6 +148,17 @@
 **Verification:** build — the CI workflow against `emitter/platformio.ini`, and its run
 
 **Description:** The CI (`.github/workflows/main.yml`) runs `pio test -d emitter` on `native_debug` and on every `native_cycle_*` environment of `emitter/platformio.ini`: `native_cycle_oregon`, `native_cycle_oregon_vcc`, `native_cycle_oregon_divider`, `native_cycle_lacrosse` and `native_cycle_x10`. It builds every environment in `default_envs`: `S_02`, `S_03`, `S_04`, `S_05`, `robot`, `devmodule`, `SOLAR_TEST` and `mushroom`. It publishes each board firmware (`.hex`, `.elf`) as `firmware-<env>`, and the release waits for these builds.
+
+### CONF-BUILD-016
+**Title:** TEMPERATURE_OFFSET corrects the measured temperature per board
+
+**Status:** validated
+
+**Dependencies:** [CONF-BUILD-002](#conf-build-002), [FUNC-SENSOR-001](functional.md#func-sensor-001), [FUNC-SENSOR-002](functional.md#func-sensor-002), [FUNC-OREGON-005](functional.md#func-oregon-005), [FUNC-LACROSSE-004](functional.md#func-lacrosse-004)
+
+**Description:** `TEMPERATURE_OFFSET` is a per-board correction in °C, decimal and possibly negative, added to the measured temperature before the environment frame rounds and clamps it. Like `INTERNAL_1v1`, it calibrates a sensor whose error is constant from one reading to the next. It applies to whichever sensor gives the temperature ([CONF-BUILD-002](#conf-build-002)), with Oregon and Lacrosse alike. When it is not set, it is 0. A failed temperature read stays unsent: the offset never creates a temperature. Humidity, pressure, luminosity and the X10 meters are not corrected.
+
+**Examples:** with `TEMPERATURE_OFFSET=1.3`, a BME280 reading of 20.96 °C sends 22.3 °C; a DS18B20 reading of 21 °C sends 22.3 °C; −1.0 °C sends 0.3 °C; 99.0 °C sends 99.9 °C; a failed DS18B20 read sends no environment frame. With `TEMPERATURE_OFFSET=-0.5`, 21.0 °C sends 20.5 °C.
 
 ### CONF-DECODE-002
 **Title:** CI and pre-commit cover tinyDecoders: lint, native tests and the promini and promicro builds

@@ -9,7 +9,7 @@ PlatformIO is the build system. The emitter firmware is the PlatformIO project i
 ```bash
 # Run all native tests (fast — runs on host, no hardware needed).
 # native_debug ignores test_main_cycle, which runs in the native_cycle_* environments.
-pio test -d emitter -e native_debug -e native_cycle_oregon -e native_cycle_oregon_vcc -e native_cycle_oregon_divider -e native_cycle_lacrosse -e native_cycle_x10
+pio test -d emitter -e native_debug -e native_cycle_oregon -e native_cycle_oregon_vcc -e native_cycle_oregon_divider -e native_cycle_lacrosse -e native_cycle_x10 -e native_cycle_ds18b20
 
 # Run a single test suite
 pio test -d emitter -e native_debug -f test_oregon
@@ -106,6 +106,7 @@ find emitter/src emitter/include emitter/test lib tinyDecoders -path '*/.pio' -p
 | `INTERNAL_1v1` | Calibrated 1.1 V internal reference in mV (chip-specific) |
 | `BATTERY_IS_VCC` | Battery voltage = VCC (no external divider) |
 | `BATTERY_DIVIDER` | Battery / PA1 voltage ratio of the divider (default 1; 2 on v2.2 rework and v3.0, CONF-BUILD-012) |
+| `TEMPERATURE_OFFSET` | Per-board temperature correction in °C added before encoding (default 0, CONF-BUILD-016) |
 | `OREGON_NO_PRESSURE` | BME280 Oregon board sends THGR228N temperature + humidity, no pressure (requires `USE_OREGON`, CONF-BUILD-013) |
 | `USE_CHARGE_PUMP` | Board uses a charge pump for sensor power |
 | `USE_SWITCHED_5V` | PB2 (J8) drives a PNP that powers an off-board 5 V module during measurements (LM35 variant, `hardware/tinysensor/VARIANTE_LM35.md`, PLAT-POWER-006) |

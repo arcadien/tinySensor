@@ -60,6 +60,12 @@
 #define LIGHT_FRAMES 2  // luminosity frame is sent twice
 #endif
 
+// CONF-BUILD-016: production config.h must default TEMPERATURE_OFFSET to 0;
+// this fallback only keeps the reference buildable before it does.
+#if !defined(TEMPERATURE_OFFSET)
+#define TEMPERATURE_OFFSET 0
+#endif
+
 // Recorded by TestHal_::Init() (TECH-HAL-006).
 static const unsigned char INIT = 'I';
 
@@ -154,7 +160,8 @@ static std::vector<unsigned char> EnvironmentFrameOrders(
     bool lowBattery = false) {
   CycleSpyHal ref;
   Measurements m;
-  m.SetTemperature(0);  // native BMx280 stub values
+  // native BMx280 stub values; CONF-BUILD-016: offset on the temperature only
+  m.SetTemperature(0 + TEMPERATURE_OFFSET);
 #if defined(USE_BME280)
   m.SetHumidity(0);
 #if !defined(OREGON_NO_PRESSURE)
@@ -320,6 +327,7 @@ void Expect_cycle_on_TestHal_records_orders_on_TestHal() {
 // @req TECH-MAIN-001
 // @req CONF-BUILD-001 (native_cycle_x10: no protocol, no environment frame)
 // @req CONF-BUILD-002 (no temperature sensor: no environment frame)
+// @req CONF-BUILD-016 (native_cycle_ds18b20: failed read + offset, no frame)
 // @req FUNC-MAIN-001 (environment frame sent twice)
 void Expect_cycle_sends_one_frame_per_enabled_output_of_the_variant() {
   // Given
@@ -338,6 +346,8 @@ void Expect_cycle_sends_one_frame_per_enabled_output_of_the_variant() {
 // @req FUNC-BATTERY-002 (battery meter = PA1 voltage x divider ratio)
 // @req CONF-BUILD-012 (native_cycle_oregon_divider: BATTERY_DIVIDER=2)
 // @req CONF-BUILD-013 (OREGON_NO_PRESSURE: THGR228N temperature+humidity)
+// @req CONF-BUILD-016 (TEMPERATURE_OFFSET: +1.3 Oregon divider, -0.5
+// Lacrosse, 0 elsewhere; humidity not corrected)
 // @req FUNC-MAIN-001 (environment frame sent twice)
 // @req FUNC-X10-006 (battery meter: BCD mV at BATTERY_VOLTAGE_X10_ID)
 // @req FUNC-X10-007 (analog meter: BCD mV at ANALOG1_X10_ID)
