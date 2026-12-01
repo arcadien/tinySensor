@@ -148,6 +148,15 @@
 
 **Description:** A THGR228N frame (ID `0x1A 0x2D`) carries a CRC-8 in byte 9 (nibbles 18–19, low nibble first); byte 10 stays 0x00. CRC: polynomial 0x07, initial value 0x42, no final XOR, over nibbles 1–5 then 8–15 (sync nibble 0 and rolling code nibbles 6–7 excluded), each nibble shifted in MSB first, then 8 zero bits. Reason: real THGN132N/THGR122N sensors send it and original Oregon base stations can check it; RFLink ignores it. THN132N and BTHR918 frames are unchanged: their CRC parameters are unverified. Source: shumphries.ca, 2022-12-04 (THGR122NX). Examples: real THGN132N payload `1A2D10013119000626` gives 0xBE; `1A2D40C45021700639` gives 0x9D.
 
+### FUNC-OREGON-017
+**Title:** A tinySensor THGR228N emitter is accepted by an original Oregon Scientific base station
+
+**Status:** validated
+
+**Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002), [FUNC-OREGON-016](#func-oregon-016)
+
+**Description:** An original Oregon Scientific base station that receives real Oregon sensors also shows a tinySensor emitter sending THGR228N frames: it appears on its channel with the temperature and humidity of its frames. Reason: tinySensors share a base station with Oregon sensors. Reference station: RAR502 (receives a THGN132N on channel 1 and a THGR122N on channel 2).
+
 ### FUNC-LACROSSE-001
 **Title:** Lacrosse frame starts with 10 zero bits then a one start bit
 
