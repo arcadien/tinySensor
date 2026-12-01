@@ -48,3 +48,7 @@ A rustic enclosure for the tinyDecoders receiver (Pro Micro, RXB6, OLED 0.91" 12
 - How the OLED is held in the vertical knot (pocket from inside, as in the desk shell, plus a drop of glue).
 - Final height, as long as the screen centre stays above the RXB6/antenna and the antenna stays clear of the walls.
 - Bounding box checked against the Ender 3 plate (trivial at this size).
+
+## Later
+
+Presence sensor eye, 2 × AAA bay and standalone battery receiver: `tinyDecoders/BACKLOG.md`, section *Standalone battery receiver*. Not in this enclosure version.
