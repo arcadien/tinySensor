@@ -126,18 +126,27 @@
 
 **Status:** validated
 
-**Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002), [FUNC-OREGON-003](#func-oregon-003), [FUNC-OREGON-004](#func-oregon-004), [FUNC-OREGON-005](#func-oregon-005), [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-007](#func-oregon-007), [FUNC-OREGON-008](#func-oregon-008), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-010](#func-oregon-010), [FUNC-OREGON-011](#func-oregon-011), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013)
+**Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002), [FUNC-OREGON-003](#func-oregon-003), [FUNC-OREGON-004](#func-oregon-004), [FUNC-OREGON-005](#func-oregon-005), [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-007](#func-oregon-007), [FUNC-OREGON-008](#func-oregon-008), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-010](#func-oregon-010), [FUNC-OREGON-011](#func-oregon-011), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013), [FUNC-OREGON-016](#func-oregon-016)
 
-**Description:** The 11-byte payload is: THN132N channel 1, rolling code 0x3C, battery low, −10.2 °C gives `EA4C103C2410D803000000`; THGR228N channel 3, rolling code 0xC4, 21.5 °C, 67 % gives `1A2D40C450217006390000`; BTHR918 channel 3, rolling code 0x7E, battery low, 21.5 °C, 60 %, 1013 hPa gives `5A5D407E54210006DA605F`. Read with the RFLink `Plugins/Plugin_048.c` (couin3) field formulas and the 795 hPa offset ([FUNC-OREGON-008](#func-oregon-008)), these payloads give back their inputs.
+**Description:** The 11-byte payload is: THN132N channel 1, rolling code 0x3C, battery low, −10.2 °C gives `EA4C103C2410D803000000`; THGR228N channel 3, rolling code 0xC4, 21.5 °C, 67 % gives `1A2D40C450217006399D00`; BTHR918 channel 3, rolling code 0x7E, battery low, 21.5 °C, 60 %, 1013 hPa gives `5A5D407E54210006DA605F`. Byte 9 of the THGR228N payload is its CRC ([FUNC-OREGON-016](#func-oregon-016)). Read with the RFLink `Plugins/Plugin_048.c` (couin3) field formulas and the 795 hPa offset ([FUNC-OREGON-008](#func-oregon-008)), these payloads give back their inputs.
 
 ### FUNC-OREGON-015
 **Title:** A reused Oregon encoder carries no field value over from a previous frame
 
 **Status:** validated
 
-**Dependencies:** [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013), [FUNC-OREGON-014](#func-oregon-014)
+**Dependencies:** [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013), [FUNC-OREGON-014](#func-oregon-014), [FUNC-OREGON-016](#func-oregon-016)
 
-**Description:** When one encoder sends several frames, each new value fully replaces the previous one: a non-negative temperature clears the sign bit; a new channel replaces the previous channel; the checksum is computed again. The set of measurements stays cumulative ([FUNC-OREGON-013](#func-oregon-013)). Example: one encoder given the [FUNC-OREGON-014](#func-oregon-014) THN132N inputs, then the THGR228N inputs, then the BTHR918 inputs, sends each [FUNC-OREGON-014](#func-oregon-014) payload exactly.
+**Description:** When one encoder sends several frames, each new value fully replaces the previous one: a non-negative temperature clears the sign bit; a new channel replaces the previous channel; the checksum and the CRC ([FUNC-OREGON-016](#func-oregon-016)) are computed again. The set of measurements stays cumulative ([FUNC-OREGON-013](#func-oregon-013)). Example: one encoder given the [FUNC-OREGON-014](#func-oregon-014) THN132N inputs, then the THGR228N inputs, then the BTHR918 inputs, sends each [FUNC-OREGON-014](#func-oregon-014) payload exactly.
+
+### FUNC-OREGON-016
+**Title:** THGR228N frames carry the Oregon CRC-8 in byte 9
+
+**Status:** validated
+
+**Dependencies:** [FUNC-OREGON-012](#func-oregon-012)
+
+**Description:** A THGR228N frame (ID `0x1A 0x2D`) carries a CRC-8 in byte 9 (nibbles 18–19, low nibble first); byte 10 stays 0x00. CRC: polynomial 0x07, initial value 0x42, no final XOR, over nibbles 1–5 then 8–15 (sync nibble 0 and rolling code nibbles 6–7 excluded), each nibble shifted in MSB first, then 8 zero bits. Reason: real THGN132N/THGR122N sensors send it and original Oregon base stations can check it; RFLink ignores it. THN132N and BTHR918 frames are unchanged: their CRC parameters are unverified. Source: shumphries.ca, 2022-12-04 (THGR122NX). Examples: real THGN132N payload `1A2D10013119000626` gives 0xBE; `1A2D40C45021700639` gives 0x9D.
 
 ### FUNC-LACROSSE-001
 **Title:** Lacrosse frame starts with 10 zero bits then a one start bit
