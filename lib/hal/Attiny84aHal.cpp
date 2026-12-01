@@ -185,11 +185,13 @@ void Attiny84aHal::Delay30ms() {
 void Attiny84aHal::Delay400Us() {
   _delay_us(400);
 }
+// Oregon half-bit 488 us / full bit 976 us on air, net of the ~50 us call +
+// GPIO overhead measured at 1 MHz (bench FUNC-OREGON-001); tune on the bench
 void Attiny84aHal::Delay512Us() {
-  _delay_us(512);
+  _delay_us(438);
 }
 void Attiny84aHal::Delay1024Us() {
-  _delay_us(1024);
+  _delay_us(924);
 }
 void Attiny84aHal::Delay1s() {
   _delay_ms(1000);
