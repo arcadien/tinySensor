@@ -5,22 +5,22 @@
 <!-- Functional requirements state observable behaviour (radio frames, values, screen, serial lines); class names, signatures and memory layout belong in technical.md. -->
 
 ### FUNC-OREGON-001
-**Title:** Oregon zero bit is radio high 512 µs, low 1024 µs, high 512 µs
+**Title:** Oregon zero bit is radio high a half-bit, low a full bit, high a half-bit, at 1024 Hz (488 / 976 µs)
 
 **Status:** validated
 
 **Dependencies:** —
 
-**Description:** The Oregon encoder sends a zero bit as the radio output high for 512 µs, low for 1024 µs, then high for 512 µs. A zero bit has no other form on air.
+**Description:** The Oregon encoder sends a zero bit as the radio output high for a half-bit, low for a full bit, then high for a half-bit. On air, a half-bit lasts 488 µs ± 2 % (478–498 µs) and a full bit 976 µs ± 2 % (956–996 µs), each taken as the mean of an adjacent high and low pulse of that length over one frame. Reason: real Oregon sensors send at 1024 Hz (THGN132N: 488 µs) and original base stations are reported to reject slower frames. A zero bit has no other form on air.
 
 ### FUNC-OREGON-002
-**Title:** Oregon one bit is radio low 512 µs, high 1024 µs, low 512 µs
+**Title:** Oregon one bit is radio low a half-bit, high a full bit, low a half-bit
 
 **Status:** validated
 
-**Dependencies:** —
+**Dependencies:** [FUNC-OREGON-001](#func-oregon-001)
 
-**Description:** The Oregon encoder sends a one bit as the radio output low for 512 µs, high for 1024 µs, then low for 512 µs. A one bit has no other form on air.
+**Description:** The Oregon encoder sends a one bit as the radio output low for a half-bit, high for a full bit, then low for a half-bit, with the on-air durations of [FUNC-OREGON-001](#func-oregon-001). A one bit has no other form on air.
 
 ### FUNC-OREGON-003
 **Title:** Oregon bytes go out low nibble first
