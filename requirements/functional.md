@@ -7,7 +7,11 @@
 ### FUNC-OREGON-001
 **Title:** Oregon zero bit is radio high a half-bit, low a full bit, high a half-bit, at 1024 Hz, with the high/low split of a THGN132N
 
-**Status:** validate**Description:** The Oregon encoder sends a zero bit as the radio output high for a half-bit, low for a full bit, then high for a half-bit. On air, an adjacent high and low pulse of the same length together last 976 µs ± 2 % (half-bit pair) and 1952 µs ± 2 % (full-bit pair), averaged over one frame. Within each pair, the high pulse is shorter and the low pulse longer, as a THGN132N sends them: seen at the output of an RXB6 receiver less than 1 m from the emitter, high half-bit 393 µs, low half-bit 577 µs, high full bit 888 µs, low full bit 1066 µs, each ± 25 µs averaged over one frame. Reason: real Oregon sensors send at 1024 Hz, and the RAR502 base station rejects frames with symmetric pulses of the right mean length (bench 2026-12-01) but accepts the THGN132N split. A zero bit has no other form on air.as no other form on air.
+**Status:** validated
+
+**Dependencies:** —
+
+**Description:** The Oregon encoder sends a zero bit as the radio output high for a half-bit, low for a full bit, then high for a half-bit. On air, an adjacent high and low pulse of the same length together last 976 µs ± 2 % (half-bit pair) and 1952 µs ± 2 % (full-bit pair), averaged over one frame. Within each pair, the high pulse is shorter and the low pulse longer, as a THGN132N sends them: seen at the output of an RXB6 receiver less than 1 m from the emitter, high half-bit 393 µs, low half-bit 577 µs, high full bit 888 µs, low full bit 1066 µs, each ± 25 µs averaged over one frame. Reason: real Oregon sensors send at 1024 Hz, and the RAR502 base station rejects frames with symmetric pulses of the right mean length (bench 2026-12-01) but accepts the THGN132N split. A zero bit has no other form on air.
 
 ### FUNC-OREGON-002
 **Title:** Oregon one bit is radio low a half-bit, high a full bit, low a half-bit
