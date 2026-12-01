@@ -161,10 +161,12 @@ void Attiny84aHal::LedOff() {
 
 void Attiny84aHal::RadioGoLow() {
   PORTB &= ~(1 << TX_RADIO_PIN);
+  _radioHigh = false;
 }
 
 void Attiny84aHal::RadioGoHigh() {
   PORTB |= (1 << TX_RADIO_PIN);
+  _radioHigh = true;
 }
 
 // 9600 baud bit period, minus ~25 µs of per-bit call overhead at 1 MHz
@@ -185,13 +187,25 @@ void Attiny84aHal::Delay30ms() {
 void Attiny84aHal::Delay400Us() {
   _delay_us(400);
 }
-// Oregon half-bit 488 us / full bit 976 us on air, net of the ~50 us call +
-// GPIO overhead measured at 1 MHz (bench FUNC-OREGON-001); tune on the bench
+// Oregon THGN132N split on air (FUNC-OREGON-001): half-bit high 393 / low
+// 577 us, full bit high 888 / low 1066 us. Values are on-air target minus the
+// call + GPIO overhead at F_CPU 1 MHz, bench calibrated; only valid at 1 MHz.
+#define OREGON_HALF_HIGH_US 342
+#define OREGON_HALF_LOW_US 526
+#define OREGON_FULL_HIGH_US 857
+#define OREGON_FULL_LOW_US 1035
+
 void Attiny84aHal::Delay512Us() {
-  _delay_us(438);
+  if (_radioHigh)
+    _delay_us(OREGON_HALF_HIGH_US);
+  else
+    _delay_us(OREGON_HALF_LOW_US);
 }
 void Attiny84aHal::Delay1024Us() {
-  _delay_us(924);
+  if (_radioHigh)
+    _delay_us(OREGON_FULL_HIGH_US);
+  else
+    _delay_us(OREGON_FULL_LOW_US);
 }
 void Attiny84aHal::Delay1s() {
   _delay_ms(1000);

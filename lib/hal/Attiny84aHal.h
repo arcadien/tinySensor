@@ -59,4 +59,8 @@ class Attiny84aHal : public Hal {
     TinyI2C.init();
 #endif
   }
+
+ private:
+  // last level written to the radio pin: Oregon delays depend on it
+  bool _radioHigh = false;
 };
