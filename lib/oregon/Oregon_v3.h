@@ -34,6 +34,7 @@
  * byte  8   : pressure hPa - 795, clamped 0-255
  * byte  9   : weather prediction
  * checksum  : nibbles 13-14 (THN132N), byte 8 (THGR228N), byte 10 (BTHR918)
+ * CRC-8     : byte 9 (THGR228N), byte 10 = 0
  *
  */
 class OregonV3 {
@@ -87,6 +88,7 @@ class OregonV3 {
   void FinalizeMessage();
 
  private:
+  uint8_t Crc8() const;
   /*
    * bit 0 : temperature is set
    * bit 1 : humidity is set

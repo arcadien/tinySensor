@@ -150,6 +150,26 @@ void OregonV3::SetTemperature(float temperature) {
   message[5] = ((degrees / 10) << 4) | (degrees % 10);
 }
 
+// CRC-8 checked by Oregon base stations on THGR228N frames (FUNC-OREGON-016):
+// poly 0x07, init 0x42, nibbles 1-5 and 8-15 shifted in MSB first, then 8
+// zero bits, no final xor
+uint8_t OregonV3::Crc8() const {
+  uint16_t s = 0x42;
+  for (uint8_t k = 1; k < 18; ++k) {  // 16-17: the 8 zero bits
+    if (k == 6) {
+      k = 8;
+    }
+    uint8_t nibble = k < 16 ? (message[k / 2] >> ((k & 1) * 4)) & 0xF : 0;
+    for (int8_t j = 3; j >= 0; --j) {
+      s = (s << 1) | ((nibble >> j) & 1);
+      if (s & 0x100) {
+        s ^= 0x07;
+      }
+    }
+  }
+  return s & 0xFF;
+}
+
 void OregonV3::FinalizeMessage() {
   uint8_t messageLength = 7;
   if ((messageStatus & 0b00000100) == 0b00000100) {
@@ -174,6 +194,8 @@ void OregonV3::FinalizeMessage() {
     message[0] = 0x1A;
     message[1] = 0x2D;
     message[8] = ((Sum(8, message) - 0xa) & 0xFF);
+    message[9] = Crc8();
+    message[10] = 0;
   }
 
   if (messageLength == 11) {
