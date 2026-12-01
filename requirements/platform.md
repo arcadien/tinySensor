@@ -69,7 +69,7 @@
 
 **derives_from:** [TECH-HAL-001](technical.md#tech-hal-001)
 
-**Description:** Every physical build environment runs an ATtiny84A at 1 MHz (`[env:avr_base]`: `board_build.mcu = attiny84a`, `board_build.f_cpu = 1000000L`). The 512 µs, 1024 µs, 400 µs and 30 ms delays are calibrated for this clock only.
+**Description:** Every physical build environment runs an ATtiny84A at 1 MHz (`[env:avr_base]`: `board_build.mcu = attiny84a`, `board_build.f_cpu = 1000000L`). The Oregon half-bit and full bit ([FUNC-OREGON-001](functional.md#func-oregon-001)), 400 µs and 30 ms delays are calibrated for this clock only.
 
 ---
 
