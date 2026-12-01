@@ -1,3 +1,16 @@
 # tinyDecoders backlog
 
 Ideas for later. None is a validated requirement yet: each goes through the RBD workflow (`/rbd`) before any code.
+
+## Standalone battery receiver (tree-stump display)
+
+Context: the receiver becomes a standalone display set next to the mushroom, in the tree-stump enclosure (`docs/superpowers/specs/2026-12-02-receiver-stump-design.md`), no longer only the Home Assistant gateway. Recorded 2026-12-02.
+
+- **Presence-gated screen**: a mini PIR (AM312: Ø10 lens, ~15 µA, 2.7–12 V, 3 V logic output) turns the OLED on when someone is in front, off after N seconds without presence. Worth it on USB power too: avoids OLED burn-in. Enclosure: the lens sits in a second small knot (the stump's "eye") near the screen.
+- **2 × AAA power**: the current hardware gives 2–4 days only (RXB6 listening ~5 mA, software decoding keeps the MCU awake, Pro Micro 5 V/16 MHz 15–20 mA, not rated at 3 V). Months need a new receiver:
+  - 3.3 V / 8 MHz MCU (Pro Mini 3.3 V, regulator and LED removed, ~5 µA asleep);
+  - boost converter to 3.3 V for the OLED and the RXB6 (2 AAA drop to ~2 V);
+  - **synchronised listening**: learn each sensor's transmit period, power the RXB6 only ~1 s around each expected frame (~0.1–0.3 mA average instead of ~5 mA); missed frame → listen continuously until resynchronised. Risk: the mushroom's ~5 min 16 s interval and its clock drift.
+  - Enclosure: 2 × AAA bay (~21 × 45 mm flat) with a hatch under the bottom plate; stump probably Ø85–90 instead of Ø80.
+- **Low battery message**: when the battery voltage is too low, the screen shows `plus de pile :(` (threshold to set: before the boost converter or the OLED drops out).
+- **RFLink lines kept**: the received frames still go out as RFLink lines (USB CDC on the Pro Micro, hardware UART TX on a Pro Mini: 3-pin TX/GND/VCC header reachable at the rear, read with a USB-serial adapter). Costs nothing when nobody listens.
