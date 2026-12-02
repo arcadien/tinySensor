@@ -21,7 +21,10 @@ Requirement: [FUNC-OREGON-017](../../requirements/functional.md#func-oregon-017)
 - Channel 3 shows the board within 10 minutes.
 - Its temperature and humidity match the RFLink / Home Assistant values of the frame (temperature ± 0.1 °C, humidity ± 1 %).
 
+Informative: a firmware variant that shifted every pulse by a constant time was tried and rejected; the accepted timing is the one of FUNC-OREGON-001.
+
 ## Results
 | Date | Release (tag / commit) | Board | Shown on ch 3 | T / H (base) | T / H (RFLink / HA) | Pass | By | Notes |
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-01 | firmware before the fix | mushroom (v2.2) | no | — | — | FAIL | — | Suspected: no CRC in byte 9, bits at ~893 Hz |
+| 2026-12-02 | eb3157c | mushroom (v2.2) | yes | 12.3 °C / 45 % | 12.3 °C / 45 % (fake values the bench build sends) | yes | — | Shown after a base reset, twice |
