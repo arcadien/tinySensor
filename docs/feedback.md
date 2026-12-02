@@ -82,3 +82,26 @@ Requirements: [CONF-BUILD-014](../requirements/configuration.md#conf-build-014),
 
 Requirements: [FUNC-OREGON-017](../requirements/functional.md#func-oregon-017),
 [CONF-BUILD-014](../requirements/configuration.md#conf-build-014)
+
+## 2026-12-02 (evening) — RAR502: frame shape for detection, period for tracking
+
+- Real references captured with the debug receiver: THGN132N (Basile) ch 1 period 38.998 s, ch 3 42.998 s;
+  THGR122N (Nord) ch 2 40.999 s. Two copies ~240 ms apart. Both send 76 bits ending with the CRC (init 0x42),
+  ~16 decoded preamble ones; nothing after the CRC. THGR122N pulses are symmetric (488/976 µs), THGN132N not.
+- Basile moved to channel 3 was shown at once by the RAR502: base and channel 3 are fine.
+- Bench builds with a fake value rising 0.1 °C per frame (detection and tracking visible):
+  - production frame (24-bit preamble, byte 10, postamble), period 42.94 s: never shown;
+  - Basile shape (16-bit preamble, ends with the CRC), copies 250 or 455 ms, period 42.93 s: shown and tracked;
+  - Basile shape, period 42.66 s: shown, tracking lost after 6 frames (~2 s cumulated drift);
+  - Basile shape, 42.927 s measured over 62 frames: tracked ~21 min (~2 s drift), lost, recovered alone in < 4 min.
+- The base keeps its own 43.000 s timeline per channel and tolerates about 2 s of cumulated drift.
+- The watchdog is free-running: the period is a whole number of watchdog periods, active time does not count.
+  Mushroom watchdog period ~8.53 s; SLEEP_TIME_MS=40314 (5 x 8 s + 250 + 64 ms) measured 43.003 s.
+- Production 4c0c807 on battery, real BME280: shown at once (20.9 °C / 58 %); RFLink/HA and tinyDecoders decode it.
+- The original connectingstuff library sent a 16-bit preamble; the 24-bit one came in 2020.
+
+Requirements: [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004),
+[FUNC-OREGON-016](../requirements/functional.md#func-oregon-016),
+[FUNC-OREGON-017](../requirements/functional.md#func-oregon-017),
+[CONF-BUILD-014](../requirements/configuration.md#conf-build-014),
+[CONF-BUILD-017](../requirements/configuration.md#conf-build-017)
