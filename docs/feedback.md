@@ -67,3 +67,18 @@ Requirements: [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001),
 
 Requirements: [CONF-BUILD-014](../requirements/configuration.md#conf-build-014),
 [FUNC-OREGON-017](../requirements/functional.md#func-oregon-017)
+
+## 2026-12-02 (afternoon) — RAR502 acceptance is intermittent
+
+- After the 14:58 success, the same production firmware (722f3d4, battery, real BME280, 42.7 s) was never shown
+  again, base next to the emitter, several full resets (base and emitter). Frames decoded by RFLink/HA and tinyDecoders.
+- Bench builds with a fake value rising 0.1 °C each frame (to see tracking, not only detection): copies 265 ms apart
+  (like a THGN132N, 242 ms) at 42.7 s, then copies 500 ms apart at 34.2 s (the period of the morning successes):
+  not shown either.
+- So the window/interval explanation of the previous entry is not confirmed. The morning successes all used a
+  constant fake value: they showed detection, never tracking.
+- A real THGN132N (Basile, channel 1) sends every 39.0 s, its two copies 242 ms apart.
+- Not checked yet: base batteries (sensitivity), a SEARCH button on the base.
+
+Requirements: [FUNC-OREGON-017](../requirements/functional.md#func-oregon-017),
+[CONF-BUILD-014](../requirements/configuration.md#conf-build-014)
