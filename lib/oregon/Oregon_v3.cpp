@@ -221,7 +221,9 @@ void OregonV3::Send() {
       PREAMBLE_BYTE1, PREAMBLE_BYTE2, PREAMBLE_BYTE3};
   memcpy(frame + 3, message, MESSAGE_SIZE_IN_BYTES);
   frame[3 + MESSAGE_SIZE_IN_BYTES] = POSTAMBLE_VALUE;
-  SendBits(frame, sizeof frame);
+  // THGR228N (FUNC-OREGON-004): 2 preamble bytes, bytes 0-9, ends after CRC
+  uint8_t thgr228n = message[0] == 0x1A;
+  SendBits(frame + thgr228n, sizeof frame - 3 * thgr228n);
   // flush the last run through Half() so it gets the same overhead as others
   Half(!_runHigh);
   _runLength = 0;
