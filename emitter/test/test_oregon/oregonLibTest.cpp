@@ -782,10 +782,11 @@ void Expect_every_delay_to_follow_a_level_change() {
     oregonv3.Send();
 
     // Then: tokens alternate level, delay, each level differing from the
-    // previous one; the final radio-off 'L' has no delay
+    // previous one; the final radio-off 'L' has no delay and may follow a
+    // low run (a frame ending with a one bit), so it is left out of the check
     std::string orders = RecordedOrders();
     TEST_ASSERT_EQUAL_CHAR_MESSAGE('L', orders.back(), c.id);
-    orders += 'D';
+    orders.pop_back();
     TEST_ASSERT_TRUE_MESSAGE(orders.size() % 2 == 0, c.id);
     char previousLevel = 0;
     for (size_t i = 0; i < orders.size(); i += 2) {
