@@ -198,7 +198,11 @@ void runCycle(Hal *hal) {
   (void)lowBattery;    // unused without any transmitted output
   (void)measurements;  // unused without any transmitted output
   hal->PowerOffSensors();
+#if defined(SLEEP_TIME_MS)
+  hal->HibernateMs(SLEEP_TIME_MS);  // CONF-BUILD-017
+#else
   hal->Hibernate((uint16_t)SLEEP_TIME_IN_SECONDS);
+#endif
 }
 
 #if !defined(UNIT_TEST)

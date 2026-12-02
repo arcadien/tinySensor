@@ -39,6 +39,7 @@ class Attiny84aHal : public Hal {
   void SerialWriteBit(uint8_t level) override;
 
   void Hibernate(uint16_t seconds) override;
+  void HibernateMs(uint32_t ms) override;
   void PowerOnSensors() override;
   void PowerOffSensors() override;
 
