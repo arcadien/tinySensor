@@ -53,3 +53,17 @@ Requirements: [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001),
 [FUNC-OREGON-016](../requirements/functional.md#func-oregon-016),
 [FUNC-OREGON-017](../requirements/functional.md#func-oregon-017),
 [CONF-BUILD-014](../requirements/configuration.md#conf-build-014)
+
+## 2026-12-02 — RAR502 listens in a window: interval matters
+
+- Production firmware 6038 bytes, real BME280, on battery: frames valid (RFLink/HA decode 22.6 °C / 54 %, battery
+  4000 mV), pulses inside the FUNC-OREGON-001 bounds, but with SLEEP_TIME_IN_SECONDS=50 (6 watchdog periods,
+  51.2 s between frames) the RAR502 never showed the unit, even after a reset.
+- With SLEEP_TIME_IN_SECONDS=40 (5 periods, 42.7 s measured): shown at once after a reset, 22.9 °C / 54 %.
+- On battery a watchdog period is ~8.3 s; the earlier ~34 s for 40 was measured with the board powered from the
+  programmer side, so the watchdog rate depends on the supply.
+- Likely cause: the base listens for each channel only in a window around the expected next frame (THGN132N
+  channel 3: ~43 s).
+
+Requirements: [CONF-BUILD-014](../requirements/configuration.md#conf-build-014),
+[FUNC-OREGON-017](../requirements/functional.md#func-oregon-017)
