@@ -111,6 +111,7 @@ find emitter/src emitter/include emitter/test lib tinyDecoders -path '*/.pio' -p
 | `USE_CHARGE_PUMP` | Board uses a charge pump for sensor power |
 | `USE_SWITCHED_5V` | PB2 (J8) drives a PNP that powers an off-board 5 V module during measurements (LM35 variant, `hardware/tinysensor/VARIANTE_LM35.md`, PLAT-POWER-006) |
 | `SLEEP_TIME_IN_SECONDS` | Hibernate duration between measurements |
+| `SLEEP_TIME_MS` | Hibernate in nominal watchdog ms, 16 ms resolution; overrides `SLEEP_TIME_IN_SECONDS` (bench-calibrated, CONF-BUILD-017) |
 | `BATTERY_VOLTAGE_X10_ID` / `ANALOG1_X10_ID` | X10 meter IDs for reporting |
 
 ## Hardware Conventions
