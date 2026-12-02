@@ -472,9 +472,9 @@ static int WaitsBeforeFirstFrame(const std::vector<unsigned char> &orders) {
 }
 
 // Failing Begin() calls before identification, each followed by a 30 ms wait:
-// attempts at 0, 30, 60, 90 ms all fall within the 100 ms bound.
+// attempts at 0, 30, 60, 90 ms all fall within the 120 ms bound.
 static const int MAX_FAILURES_WITHIN_100MS = 3;
-// 100 ms of Delay30ms, rounded up (caller-agreed upper bound).
+// 120 ms of Delay30ms (FUNC-SENSOR-004 bound).
 static const int MAX_IDENTIFICATION_WAITS = 4;
 
 // @req FUNC-SENSOR-004
@@ -511,7 +511,7 @@ void Expect_sensor_identified_after_retries_within_100ms_sends_the_frame() {
       "No 30 ms wait between attempts");
   TEST_ASSERT_TRUE_MESSAGE(
       WaitsBeforeFirstFrame(spy.Orders) <= MAX_IDENTIFICATION_WAITS + 1,
-      "Waited more than 100 ms (plus the settle delay)");
+      "Waited more than 120 ms (plus the settle delay)");
   TEST_ASSERT_EQUAL_INT(ExpectedFrameCount(), CountTransmissions(spy.Orders));
 #if defined(EXPECT_ENVIRONMENT_FRAME)
   TEST_ASSERT_TRUE_MESSAGE(
@@ -548,7 +548,7 @@ void Expect_sensor_never_identified_sends_no_environment_frame_but_x10() {
   int waits = WaitsBeforeFirstFrame(spy.Orders);
   TEST_ASSERT_TRUE_MESSAGE(waits >= 1, "Begin() not retried");
   TEST_ASSERT_TRUE_MESSAGE(waits <= MAX_IDENTIFICATION_WAITS,
-                           "Retries exceed 100 ms");
+                           "Retries exceed 120 ms");
   int environmentFrames = 0;
 #if defined(EXPECT_ENVIRONMENT_FRAME)
   environmentFrames = ENVIRONMENT_FRAMES;
