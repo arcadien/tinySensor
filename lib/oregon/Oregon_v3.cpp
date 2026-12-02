@@ -51,18 +51,37 @@ void OregonV3::SetPressure(uint16_t pressure) {
   message[8] = offset < 0 ? 0 : offset > 0xFF ? 0xFF : offset;
 }
 
-void OregonV3::SendMSB(const uint8_t data) {
-  (BITREAD(data, 4)) ? SendOne() : SendZero();
-  (BITREAD(data, 5)) ? SendOne() : SendZero();
-  (BITREAD(data, 6)) ? SendOne() : SendZero();
-  (BITREAD(data, 7)) ? SendOne() : SendZero();
+// Manchester halves of one bit: zero = H L L H, one = L H H L
+void OregonV3::SendBit(bool one) {
+  Half(!one);
+  Half(one);
+  Half(one);
+  Half(!one);
 }
 
-void OregonV3::SendLSB(const uint8_t data) {
-  (BITREAD(data, 0)) ? SendOne() : SendZero();
-  (BITREAD(data, 1)) ? SendOne() : SendZero();
-  (BITREAD(data, 2)) ? SendOne() : SendZero();
-  (BITREAD(data, 3)) ? SendOne() : SendZero();
+void OregonV3::SendBits(const uint8_t *data, uint8_t size) {
+  for (uint8_t i = 0; i < size; ++i)
+    for (uint8_t bit = 0; bit < 8; ++bit) SendBit(BITREAD(data[i], bit));
+}
+
+// Equal adjacent halves form one run, emitted as one level call and one delay
+// so that each on-air pulse comes from a single delay (FUNC-OREGON-001)
+void OregonV3::Half(bool high) {
+  if (_runLength != 0 && high == _runHigh) {
+    _runLength++;
+    return;
+  }
+  FlushRun();
+  _runHigh = high;
+  _runLength = 1;
+}
+
+void OregonV3::FlushRun() {
+  if (_runLength == 0)
+    return;
+  _runHigh ? _hal->RadioGoHigh() : _hal->RadioGoLow();
+  _runLength == 1 ? _hal->Delay512Us() : _hal->Delay1024Us();
+  _runLength = 0;
 }
 
 int OregonV3::Sum(uint8_t count, const uint8_t *data) {
@@ -75,27 +94,13 @@ int OregonV3::Sum(uint8_t count, const uint8_t *data) {
 }
 
 void OregonV3::SendData(const uint8_t *data, uint8_t size) {
-  for (uint8_t i = 0; i < size; ++i) {
-    SendLSB(data[i]);
-    SendMSB(data[i]);
-  }
-}
-
-void OregonV3::DelayHalfPeriod() {
-  _hal->Delay512Us();
-}
-
-void OregonV3::DelayPeriod() {
-  _hal->Delay1024Us();
+  SendBits(data, size);
+  FlushRun();
 }
 
 void OregonV3::SendZero() {
-  _hal->RadioGoHigh();
-  DelayHalfPeriod();
-  _hal->RadioGoLow();
-  DelayPeriod();
-  _hal->RadioGoHigh();
-  DelayHalfPeriod();
+  SendBit(false);
+  FlushRun();
 }
 
 void OregonV3::SetChannel(uint8_t channel) {
@@ -109,12 +114,8 @@ void OregonV3::SetRollingCode(uint8_t rollingCode) {
 }
 
 void OregonV3::SendOne() {
-  _hal->RadioGoLow();
-  DelayHalfPeriod();
-  _hal->RadioGoHigh();
-  DelayPeriod();
-  _hal->RadioGoLow();
-  DelayHalfPeriod();
+  SendBit(true);
+  FlushRun();
 }
 
 void OregonV3::SetHumidity(uint8_t humidity) {
@@ -213,8 +214,9 @@ void OregonV3::Send() {
   FinalizeMessage();
 
   const uint8_t preamble[] = {PREAMBLE_BYTE1, PREAMBLE_BYTE2, PREAMBLE_BYTE3};
-  SendData(preamble, 3);
-  SendData(message, MESSAGE_SIZE_IN_BYTES);
+  // runs merge across preamble, payload and postamble
+  SendBits(preamble, 3);
+  SendBits(message, MESSAGE_SIZE_IN_BYTES);
   const uint8_t postamble[] = {POSTAMBLE_VALUE};
   SendData(postamble, 1);
   _hal->RadioGoLow();

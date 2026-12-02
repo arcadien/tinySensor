@@ -61,9 +61,6 @@ class Attiny84aHal : public Hal {
   }
 
  private:
-  // last level written to the radio pin: only a real rising edge is shifted
+  // last level written to the radio pin: Oregon delays depend on it
   bool _radioHigh = false;
-  // Oregon rising-edge shift state (FUNC-OREGON-001): any non-Oregon delay
-  // resets it, so Lacrosse and X10 edges are never shifted nor trimmed
-  enum : uint8_t { OREGON_OFF, OREGON_ON, OREGON_TRIM } _oregon = OREGON_OFF;
 };

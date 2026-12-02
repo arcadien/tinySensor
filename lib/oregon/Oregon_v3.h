@@ -101,9 +101,12 @@ class OregonV3 {
   Hal *_hal;
 
   int Sum(uint8_t count, const uint8_t *data);
-  void SendMSB(const uint8_t data);
-  void SendLSB(const uint8_t data);
+  void SendBit(bool one);
+  void SendBits(const uint8_t *data, uint8_t size);
+  void Half(bool high);
+  void FlushRun();
 
-  void DelayHalfPeriod();
-  void DelayPeriod();
+  // pending Manchester run: level and length in halves (0 = none)
+  bool _runHigh = false;
+  uint8_t _runLength = 0;
 };

@@ -159,13 +159,13 @@ void Attiny84aHal::LedOff() {
   PORTB &= ~(1 << LED_PIN);
 }
 
-// Oregon THGN132N split (FUNC-OREGON-001): each rising edge is delayed by
-// OREGON_RISE_SHIFT_US and the next delay shortened by as much, so high runs
-// are shorter, low runs longer, the bit clock unchanged (merged half-bits
-// included). Values include call + GPIO overhead, bench calibrated at 1 MHz.
-#define OREGON_HALF_US 419
-#define OREGON_FULL_US 921
-#define OREGON_RISE_SHIFT_US 65
+// Oregon THGN132N split (FUNC-OREGON-001): OregonV3 emits one delay per
+// on-air run, waited per level; values are the on-air target minus call and
+// GPIO overhead at 1 MHz, bench calibrated
+#define OREGON_HALF_HIGH_US 342
+#define OREGON_HALF_LOW_US 526
+#define OREGON_FULL_HIGH_US 857
+#define OREGON_FULL_LOW_US 1035
 
 void Attiny84aHal::RadioGoLow() {
   PORTB &= ~(1 << TX_RADIO_PIN);
@@ -173,11 +173,6 @@ void Attiny84aHal::RadioGoLow() {
 }
 
 void Attiny84aHal::RadioGoHigh() {
-  // Oregon rising edge (last delay was an Oregon one): shifted, see above
-  if (!_radioHigh && _oregon != OREGON_OFF) {
-    _delay_us(OREGON_RISE_SHIFT_US);
-    _oregon = OREGON_TRIM;
-  }
   PORTB |= (1 << TX_RADIO_PIN);
   _radioHigh = true;
 }
@@ -195,29 +190,24 @@ void Attiny84aHal::SerialWriteBit(uint8_t level) {
 }
 
 void Attiny84aHal::Delay30ms() {
-  _oregon = OREGON_OFF;
   _delay_ms(30);
 }
 void Attiny84aHal::Delay400Us() {
-  _oregon = OREGON_OFF;
   _delay_us(400);
 }
 void Attiny84aHal::Delay512Us() {
-  if (_oregon == OREGON_TRIM)
-    _delay_us(OREGON_HALF_US - OREGON_RISE_SHIFT_US);
+  if (_radioHigh)
+    _delay_us(OREGON_HALF_HIGH_US);
   else
-    _delay_us(OREGON_HALF_US);
-  _oregon = OREGON_ON;
+    _delay_us(OREGON_HALF_LOW_US);
 }
 void Attiny84aHal::Delay1024Us() {
-  if (_oregon == OREGON_TRIM)
-    _delay_us(OREGON_FULL_US - OREGON_RISE_SHIFT_US);
+  if (_radioHigh)
+    _delay_us(OREGON_FULL_HIGH_US);
   else
-    _delay_us(OREGON_FULL_US);
-  _oregon = OREGON_ON;
+    _delay_us(OREGON_FULL_LOW_US);
 }
 void Attiny84aHal::Delay1s() {
-  _oregon = OREGON_OFF;
   _delay_ms(1000);
 }
 // X10 RF timings (values inherited from the original x10rf library):
@@ -231,23 +221,18 @@ void Attiny84aHal::Delay1s() {
 #define X10_GAP_US 40000
 
 void Attiny84aHal::DelayX10PreambleHigh() {
-  _oregon = OREGON_OFF;
   _delay_us(X10_PREAMBLE_HIGH_US);
 }
 void Attiny84aHal::DelayX10PreambleLow() {
-  _oregon = OREGON_OFF;
   _delay_us(X10_PREAMBLE_LOW_US);
 }
 void Attiny84aHal::DelayX10BitShort() {
-  _oregon = OREGON_OFF;
   _delay_us(X10_BIT_SHORT_US);
 }
 void Attiny84aHal::DelayX10BitLong() {
-  _oregon = OREGON_OFF;
   _delay_us(X10_BIT_LONG_US);
 }
 void Attiny84aHal::DelayX10Gap() {
-  _oregon = OREGON_OFF;
   _delay_us(X10_GAP_US);
 }
 
