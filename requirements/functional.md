@@ -357,6 +357,17 @@
 
 **Description:** On a build with a BH1750 and while the battery is not low, each cycle starts a one-time high-resolution measurement on the sensor at I2C address 0x23, waits 150 ms, reads the lux value and sends it twice in a Lacrosse luminosity frame ([FUNC-LACROSSE-007](#func-lacrosse-007)), for better reception.
 
+### FUNC-SENSOR-004
+**Title:** A BME280 or BMP280 is read only once it identifies itself, so the first cycle after power-up is as valid as the next; a sensor that does not answer sends no value
+
+**Status:** validated
+
+**Dependencies:** [FUNC-SENSOR-001](#func-sensor-001), [PLAT-POWER-002](platform.md#plat-power-002), [CONF-BUILD-002](configuration.md#conf-build-002), [CONF-BUILD-016](configuration.md#conf-build-016)
+
+**Description:** On a build with a BME280 or BMP280, each cycle reads the sensor only after it identifies itself as a BMP280 or BME280, so the first cycle after power-up (reset, flash, battery reconnect) is as valid as later ones. When it has not identified itself within 100 ms of the sensor rail turning on, the cycle uses no value from it: when it gives the temperature, no environment frame is sent ([CONF-BUILD-002](configuration.md#conf-build-002)). Reason: a wrong value is worse than a missing one; a sensor read before it is ready returns 0 or garbage.
+
+**Examples:** after a flash at 20 °C ambient, the first environment frame carries about 20 °C, like the next cycle. With the sensor unplugged, the cycle still sends its X10 battery frame but no environment frame; the offset never turns the missing reading into a value.
+
 ### FUNC-ANALOG-001
 **Title:** Auxiliary analog input on PA0 measured in millivolts
 
