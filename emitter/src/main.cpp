@@ -82,16 +82,23 @@ static void SerialPrintInfo(Hal *, const char *, uint16_t, const char *) {}
 static Measurements ReadEnvironment(Hal *hal) {
   Measurements m;
 #if defined(USE_BME280) || defined(USE_BMP280)
-  bmx280.Begin();
-  hal->Delay30ms();
-  m.SetTemperature(bmx280.GetTemperature() + TEMPERATURE_OFFSET);
+  // FUNC-SENSOR-004: attempts at 0, 30, 60, 90 ms after the rail is on.
+  bool identified;
+  uint8_t attempts = 4;
+  while (!(identified = bmx280.Begin()) && --attempts) {
+    hal->Delay30ms();
+  }
+  if (identified) {
+    hal->Delay30ms();
+    m.SetTemperature(bmx280.GetTemperature() + TEMPERATURE_OFFSET);
 #if defined(USE_BME280)
-  m.SetHumidity(bmx280.GetHumidity());
+    m.SetHumidity(bmx280.GetHumidity());
 #if !defined(OREGON_NO_PRESSURE)  // CONF-BUILD-013: THGR228N frame
-  m.SetPressure(bmx280.GetPressure() / 100);
+    m.SetPressure(bmx280.GetPressure() / 100);
 #endif
 #endif
-  bmx280.Shutdown();
+    bmx280.Shutdown();
+  }
 #endif
 
 #if defined(USE_DS18B20)
