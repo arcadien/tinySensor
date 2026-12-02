@@ -14,8 +14,8 @@ Requirements: [FUNC-OREGON-001](../../requirements/functional.md#func-oregon-001
 
    | From (board under test) | To (Pro Micro 16 MHz, ATmega32U4) | Wire |
    |---|---|---|
-   | J1.3 DATA = ATtiny84A PB0, package pin 2 | pin 7 (PE6/INT6) | green, Dupont F – Dupont F, 20 cm |
-   | J1.1 GND | GND | black, Dupont F – Dupont F, 20 cm |
+   | J1.3 DATA = ATtiny84A PB0, package pin 2 | pin 7 (PE6/INT6) | green, Dupont F (board) – mini-grabber clip (Pro Micro), ~20 cm, not critical |
+   | J1.1 GND | GND | black, Dupont F (board) – mini-grabber clip (Pro Micro), ~20 cm, not critical |
 
    PB0 high is 3.3 V, above the 3.0 V input-high threshold of the 5 V Pro Micro. Pin 7 is free: pin 4 (ICP1) stays on the RXB6 of the decoder.
 2. Pro Micro on USB, serial monitor at 57600 baud. The `hb edges=.. pin=..` line every 5 s shows the edge count rising while the board sends.
