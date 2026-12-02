@@ -40,6 +40,20 @@
 #include <Measurements.h>
 #include <x10rf.h>
 
+#if defined(USE_BMP280) || defined(USE_BME280)
+/*
+ * FUNC-SENSOR-004. Production side must provide (not created here), in the
+ * native branch of include/BMx280.h:
+ *   - `bool Begin()`: true when the chip identifies itself (0x58 / 0x60)
+ *   - a test hook `static int NativeFailuresBeforeId` (default 0): number of
+ *     Begin() calls returning false before one returns true, each failing
+ *     call decrementing it; a negative value means Begin() never succeeds
+ *     (sensor unplugged).
+ */
+#include <BMx280.h>
+#define BMX280_FITTED
+#endif
+
 // An environment frame needs a protocol and a temperature. On native builds
 // only the BMx280 stub yields one: the Ds18b20 stub reads 0 (= read error).
 #if (defined(USE_OREGON) || defined(USE_LACROSSE)) && \
@@ -445,7 +459,115 @@ void Expect_low_battery_cycle_sends_only_the_environment_frame_with_its_flag() {
 #endif
 }
 
-void setUp() {}
+#if defined(BMX280_FITTED)
+// Delay30ms calls between sensor power-on and the first transmission (or the
+// power-off when nothing is sent): the BMx280 identification waits.
+static int WaitsBeforeFirstFrame(const std::vector<unsigned char> &orders) {
+  auto on = std::find(orders.begin(), orders.end(), POWER_ON);
+  auto end = std::find(on, orders.end(), LED_ON);
+  if (end == orders.end()) {
+    end = std::find(on, orders.end(), POWER_OFF);
+  }
+  return (int)std::count(on, end, DELAY_30MS);
+}
+
+// Failing Begin() calls before identification, each followed by a 30 ms wait:
+// attempts at 0, 30, 60, 90 ms all fall within the 100 ms bound.
+static const int MAX_FAILURES_WITHIN_100MS = 3;
+// 100 ms of Delay30ms, rounded up (caller-agreed upper bound).
+static const int MAX_IDENTIFICATION_WAITS = 4;
+
+// @req FUNC-SENSOR-004
+void Expect_sensor_identified_on_first_attempt_sends_the_environment_frame() {
+  // Given
+  BMx280::NativeFailuresBeforeId = 0;
+  CycleSpyHal spy;
+  std::vector<unsigned char> expected = ReferenceCycleOrders();
+
+  // When
+  runCycle(&spy);
+
+  // Then: same cycle as before FUNC-SENSOR-004, offset value included
+  TEST_ASSERT_EQUAL_size_t(expected.size(), spy.Orders.size());
+  TEST_ASSERT_EQUAL_CHAR_ARRAY(expected.data(), spy.Orders.data(),
+                               expected.size());
+}
+
+// @req FUNC-SENSOR-004
+void Expect_sensor_identified_after_retries_within_100ms_sends_the_frame() {
+  // Given
+  BMx280::NativeFailuresBeforeId = MAX_FAILURES_WITHIN_100MS;
+  CycleSpyHal spy;
+  std::vector<unsigned char> frame = EnvironmentFrameOrders();
+
+  // When
+  runCycle(&spy);
+
+  // Then
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, BMx280::NativeFailuresBeforeId,
+                                "Begin() not retried until identified");
+  TEST_ASSERT_TRUE_MESSAGE(
+      WaitsBeforeFirstFrame(spy.Orders) >= MAX_FAILURES_WITHIN_100MS,
+      "No 30 ms wait between attempts");
+  TEST_ASSERT_TRUE_MESSAGE(
+      WaitsBeforeFirstFrame(spy.Orders) <= MAX_IDENTIFICATION_WAITS + 1,
+      "Waited more than 100 ms (plus the settle delay)");
+  TEST_ASSERT_EQUAL_INT(ExpectedFrameCount(), CountTransmissions(spy.Orders));
+#if defined(EXPECT_ENVIRONMENT_FRAME)
+  TEST_ASSERT_TRUE_MESSAGE(
+      std::search(spy.Orders.begin(), spy.Orders.end(), frame.begin(),
+                  frame.end()) != spy.Orders.end(),
+      "No environment frame with the offset value");
+#endif
+}
+
+// @req FUNC-SENSOR-004
+// @req CONF-BUILD-016 (the offset never turns a missing reading into a value)
+void Expect_sensor_never_identified_sends_no_environment_frame_but_x10() {
+  // Given
+  BMx280::NativeFailuresBeforeId = -1;
+  CycleSpyHal spy;
+  CycleSpyHal ref;
+  std::vector<unsigned char> battery;
+  x10rf x10(&ref, 2);
+  uint16_t vccMv = ref.ComputeVccMv(INTERNAL_1v1);
+#if defined(BATTERY_IS_VCC)
+  uint16_t batteryMv = vccMv;
+#else
+  uint16_t batteryMv =
+      ref.ConvertAnalogValueToMv(ref.GetRawBattery(), vccMv) * BATTERY_DIVIDER;
+#endif
+  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, 0x00,
+               ConversionTools::dec16ToHex(batteryMv));
+  battery = ref.Orders;
+
+  // When
+  runCycle(&spy);
+
+  // Then
+  int waits = WaitsBeforeFirstFrame(spy.Orders);
+  TEST_ASSERT_TRUE_MESSAGE(waits >= 1, "Begin() not retried");
+  TEST_ASSERT_TRUE_MESSAGE(waits <= MAX_IDENTIFICATION_WAITS,
+                           "Retries exceed 100 ms");
+  int environmentFrames = 0;
+#if defined(EXPECT_ENVIRONMENT_FRAME)
+  environmentFrames = ENVIRONMENT_FRAMES;
+#endif
+  TEST_ASSERT_EQUAL_INT(ExpectedFrameCount() - environmentFrames,
+                        CountTransmissions(spy.Orders));
+  TEST_ASSERT_TRUE_MESSAGE(
+      std::search(spy.Orders.begin(), spy.Orders.end(), battery.begin(),
+                  battery.end()) != spy.Orders.end(),
+      "No X10 battery frame");
+  TEST_ASSERT_EQUAL_CHAR(HIBERNATE, spy.Orders.back());
+}
+#endif
+
+void setUp() {
+#if defined(BMX280_FITTED)
+  BMx280::NativeFailuresBeforeId = 0;  // stub identifies itself by default
+#endif
+}
 void tearDown() {}
 
 int main(int, char **) {
@@ -463,6 +585,12 @@ int main(int, char **) {
   RUN_TEST(Expect_i2c_derived_when_an_i2c_sensor_is_selected);
   RUN_TEST(
       Expect_low_battery_cycle_sends_only_the_environment_frame_with_its_flag);
+#if defined(BMX280_FITTED)
+  RUN_TEST(
+      Expect_sensor_identified_on_first_attempt_sends_the_environment_frame);
+  RUN_TEST(Expect_sensor_identified_after_retries_within_100ms_sends_the_frame);
+  RUN_TEST(Expect_sensor_never_identified_sends_no_environment_frame_but_x10);
+#endif
   return UNITY_END();
 }
 
