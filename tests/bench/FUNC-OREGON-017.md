@@ -28,3 +28,4 @@ Informative: a firmware variant that shifted every pulse by a constant time was 
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-01 | firmware before the fix | mushroom (v2.2) | no | — | — | FAIL | — | Suspected: no CRC in byte 9, bits at ~893 Hz |
 | 2026-12-02 | eb3157c | mushroom (v2.2) | yes | 12.3 °C / 45 % | 12.3 °C / 45 % (fake values the bench build sends) | yes | — | Shown after a base reset, twice |
+| 2026-12-02 | 722f3d4 | mushroom (v2.2), on battery, real BME280 | yes | 22.9 °C / 54 % | 23.1 °C / 53 % (HA, previous frame) | yes | — | Shown at once after a base reset; interval 42.7 s. Same firmware at 51.2 s interval (6 watchdog periods) was not shown |
