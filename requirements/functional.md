@@ -364,7 +364,7 @@
 
 **Dependencies:** [FUNC-SENSOR-001](#func-sensor-001), [PLAT-POWER-002](platform.md#plat-power-002), [CONF-BUILD-002](configuration.md#conf-build-002), [CONF-BUILD-016](configuration.md#conf-build-016)
 
-**Description:** On a build with a BME280 or BMP280, each cycle reads the sensor only after it identifies itself as a BMP280 or BME280, so the first cycle after power-up (reset, flash, battery reconnect) is as valid as later ones. When it has not identified itself within 100 ms of the sensor rail turning on, the cycle uses no value from it: when it gives the temperature, no environment frame is sent ([CONF-BUILD-002](configuration.md#conf-build-002)). Reason: a wrong value is worse than a missing one; a sensor read before it is ready returns 0 or garbage.
+**Description:** On a build with a BME280 or BMP280, each cycle reads the sensor only after it identifies itself as a BMP280 or BME280, so the first cycle after power-up (reset, flash, battery reconnect) is as valid as later ones. When it has not identified itself within 120 ms of the sensor rail turning on, the cycle uses no value from it: when it gives the temperature, no environment frame is sent ([CONF-BUILD-002](configuration.md#conf-build-002)). Reason: a wrong value is worse than a missing one; a sensor read before it is ready returns 0 or garbage.
 
 **Examples:** after a flash at 20 °C ambient, the first environment frame carries about 20 °C, like the next cycle. With the sensor unplugged, the cycle still sends its X10 battery frame but no environment frame; the offset never turns the missing reading into a value.
 
