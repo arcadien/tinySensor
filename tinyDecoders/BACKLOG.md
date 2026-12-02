@@ -17,4 +17,5 @@ Context: the receiver becomes a standalone display set next to the mushroom, in 
 - **USB-serial adapter at hand** (measured 2026-12-02): CH340G, 6-pin header `3V3, DTR, RX, TX, GND, 5V`, pins bent at 90° in the board plane. PCB 15.71 × 20.6 × 3.80 mm (components included, header excluded); micro-USB socket 7.65 × 5.9 × 2.80 mm, centred, sticking out < 1 mm.
   - Pin order differs from the Pro Mini FTDI header (`GND, CTS, VCC, RX, TX, DTR`): needs a crossed cable or an adapter strip, not a direct plug. Adapter TX → Pro Mini RX.
   - DTR present: auto-reset for flashing through the Pro Mini's on-board 100 nF.
-  - To check: TX logic level (idle high: measure TX–GND; ~5 V means the CH340G runs at 5 V, so no direct link to a 3.3 V Pro Mini RX without a divider); where the 3V3 pin comes from (CH340G V3 pin: decoupling only, a few mA; a SOT-23 "662K" regulator next to it: ~200 mA, enough to power the receiver while reading).
+  - 3V3 pin = CH340G V3 pin, no regulator on the board (checked): decoupling only, a few mA. It cannot power the receiver: power it from its own battery or through the 5V pin and a 3.3 V regulator.
+  - To check: TX logic level (idle high: measure TX–GND; ~5 V means the CH340G runs at 5 V, so no direct link to a 3.3 V Pro Mini RX without a divider).
