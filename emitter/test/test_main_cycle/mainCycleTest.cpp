@@ -105,6 +105,8 @@ class CycleSpyHal : public TestHal_ {
  public:
   int hibernateCalls = 0;
   uint16_t hibernateSeconds = 0xFFFF;
+  int hibernateMsCalls = 0;
+  uint32_t hibernateMs = 0xFFFFFFFF;
 
   CycleSpyHal() { SetNominalReadings(*this); }
 
@@ -128,6 +130,13 @@ class CycleSpyHal : public TestHal_ {
   void Hibernate(uint16_t seconds) override {
     hibernateCalls++;
     hibernateSeconds = seconds;
+    Orders.push_back(HIBERNATE);
+  }
+  // CONF-BUILD-017. Production side must add to Hal (and implement in
+  // TestHal_ and Attiny84aHal): `virtual void HibernateMs(uint32_t ms) = 0;`
+  void HibernateMs(uint32_t ms) override {
+    hibernateMsCalls++;
+    hibernateMs = ms;
     Orders.push_back(HIBERNATE);
   }
 };
@@ -273,7 +282,6 @@ static int Count(const std::vector<unsigned char> &orders, unsigned char c) {
 }
 
 // @req TECH-MAIN-001
-// @req CONF-BUILD-006 (hibernates SLEEP_TIME_IN_SECONDS)
 // @req PLAT-POWER-002 (sensor power on first, off before hibernate)
 void Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last() {
   // Given
@@ -290,9 +298,29 @@ void Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last() {
   TEST_ASSERT_EQUAL_CHAR(HIBERNATE, orders.back());
   TEST_ASSERT_EQUAL_INT(1, Count(orders, POWER_ON));
   TEST_ASSERT_EQUAL_INT(1, Count(orders, POWER_OFF));
+  TEST_ASSERT_EQUAL_INT(1, Count(orders, HIBERNATE));
+  TEST_ASSERT_FALSE(spy.SensorIsPowered);
+}
+
+// @req CONF-BUILD-017 (SLEEP_TIME_MS set: HibernateMs, not Hibernate)
+// @req CONF-BUILD-006 (otherwise Hibernate(SLEEP_TIME_IN_SECONDS))
+void Expect_cycle_sleeps_SLEEP_TIME_MS_when_set_else_SLEEP_TIME_IN_SECONDS() {
+  // Given
+  CycleSpyHal spy;
+
+  // When
+  runCycle(&spy);
+
+  // Then
+#if defined(SLEEP_TIME_MS)
+  TEST_ASSERT_EQUAL_INT(0, spy.hibernateCalls);
+  TEST_ASSERT_EQUAL_INT(1, spy.hibernateMsCalls);
+  TEST_ASSERT_EQUAL_UINT32(SLEEP_TIME_MS, spy.hibernateMs);
+#else
+  TEST_ASSERT_EQUAL_INT(0, spy.hibernateMsCalls);
   TEST_ASSERT_EQUAL_INT(1, spy.hibernateCalls);
   TEST_ASSERT_EQUAL_UINT16(SLEEP_TIME_IN_SECONDS, spy.hibernateSeconds);
-  TEST_ASSERT_FALSE(spy.SensorIsPowered);
+#endif
 }
 
 // @req TECH-HAL-006
@@ -323,6 +351,8 @@ void Expect_cycle_drives_io_through_the_injected_hal_only() {
   TEST_ASSERT_EQUAL_size_t(0, TestHal.Orders.size());
 }
 
+#if !defined(SLEEP_TIME_MS)
+// TestHal_::HibernateMs really sleeps SLEEP_TIME_MS: run in the other envs.
 // @req TECH-MAIN-001
 void Expect_cycle_on_TestHal_records_orders_on_TestHal() {
   // Given
@@ -337,6 +367,7 @@ void Expect_cycle_on_TestHal_records_orders_on_TestHal() {
   TEST_ASSERT_FALSE(TestHal.SensorIsPowered);
   TEST_ASSERT_FALSE(TestHal.IsLedOn);
 }
+#endif
 
 // @req TECH-MAIN-001
 // @req CONF-BUILD-001 (native_cycle_x10: no protocol, no environment frame)
@@ -574,9 +605,13 @@ int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(
       Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last);
+  RUN_TEST(
+      Expect_cycle_sleeps_SLEEP_TIME_MS_when_set_else_SLEEP_TIME_IN_SECONDS);
   RUN_TEST(Expect_cycle_initialises_hal_once_before_any_other_hal_call);
   RUN_TEST(Expect_cycle_drives_io_through_the_injected_hal_only);
+#if !defined(SLEEP_TIME_MS)
   RUN_TEST(Expect_cycle_on_TestHal_records_orders_on_TestHal);
+#endif
   RUN_TEST(Expect_cycle_sends_one_frame_per_enabled_output_of_the_variant);
   RUN_TEST(Expect_cycle_hal_sequence_unchanged_from_former_main_loop);
 #if defined(EXPECT_ENVIRONMENT_FRAME)

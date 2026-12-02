@@ -184,29 +184,6 @@ void Expect_equal_adjacent_halves_merged_into_one_delay_across_bits() {
   }
 }
 
-// @req FUNC-OREGON-004
-// @req FUNC-OREGON-001
-// @req FUNC-OREGON-002
-void Expect_messages_to_have_preamble_and_postamble() {
-  // The specification document says that the SYNC must be sent.
-  // With the RFLINK decoder, which is the reference for this library,
-  // the SYNC is not needed.
-  // Given
-  OregonV3 oregonv3(&TestHal);
-
-  // When
-  oregonv3.Send();
-
-  // Then
-  std::vector<uint8_t> frame = {0xFF, 0xFF, 0xFF};
-  frame.insert(frame.end(), oregonv3.GetMessage(),
-               oregonv3.GetMessage() + OregonV3::MESSAGE_SIZE_IN_BYTES);
-  frame.push_back(0x00);
-  // the frame ends with the radio switched off
-  TEST_ASSERT_EQUAL_STRING((ExpectedRuns(frame) + "L").c_str(),
-                           RecordedOrders().c_str());
-}
-
 /*
  * Oregon v2.1 layout as decoded by RFLink Plugins/Plugin_048.c (couin3),
  * nibble 2i being the low nibble of byte i (nibble 0 is the sync nibble 0xA):
@@ -602,6 +579,60 @@ static const ReferenceCase referenceCases[] = {
      "5A5D407E54210006DA605F"},
 };
 
+static void LoadReferenceCase(OregonV3 &oregonv3, const ReferenceCase &c) {
+  oregonv3.SetChannel(c.channel);
+  oregonv3.SetRollingCode(c.rollingCode);
+  oregonv3.SetBatteryLow(c.batteryLow);
+  if (c.fields & TEMP)
+    oregonv3.SetTemperature(c.temperature);
+  if (c.fields & HUM)
+    oregonv3.SetHumidity(c.humidity);
+  if (c.fields & PRES)
+    oregonv3.SetPressure(c.pressure);
+}
+
+// FUNC-OREGON-004 frame shape per device, one row per referenceCases row:
+// THGR228N 16 one bits + bytes 0-9 (no byte 10, no postamble); THN132N and
+// BTHR918 24 one bits + 11 bytes + 8 zero bits.
+struct FrameShapeCase {
+  uint8_t preambleBytes;
+  uint8_t payloadBytes;
+  bool postamble;
+};
+
+static const FrameShapeCase frameShapeCases[] = {
+    {3, 11, true},   // thn132n
+    {2, 10, false},  // thgr228n
+    {3, 11, true},   // bthr918
+};
+
+// @req FUNC-OREGON-004
+// @req FUNC-OREGON-001
+// @req FUNC-OREGON-002
+void Expect_frame_shape_to_depend_on_the_device_id() {
+  for (size_t i = 0; i < sizeof(referenceCases) / sizeof(referenceCases[0]);
+       i++) {
+    // Given
+    const ReferenceCase &c = referenceCases[i];
+    const FrameShapeCase &shape = frameShapeCases[i];
+    TestHal.ClearOrders();
+    OregonV3 oregonv3(&TestHal);
+    LoadReferenceCase(oregonv3, c);
+
+    // When
+    oregonv3.Send();
+
+    // Then: preamble, payload, optional postamble, then the radio off
+    std::vector<uint8_t> frame(shape.preambleBytes, 0xFF);
+    frame.insert(frame.end(), oregonv3.GetMessage(),
+                 oregonv3.GetMessage() + shape.payloadBytes);
+    if (shape.postamble)
+      frame.push_back(0x00);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE((ExpectedRuns(frame) + "L").c_str(),
+                                     RecordedOrders().c_str(), c.id);
+  }
+}
+
 // @req FUNC-OREGON-014
 void Expect_payload_to_match_rflink_reference() {
   for (const ReferenceCase &c : referenceCases) {
@@ -694,6 +725,26 @@ void Expect_thgr228n_crc_in_byte_9_and_byte_10_zero() {
   }
 }
 
+// @req FUNC-OREGON-016
+void Expect_thgr228n_frame_on_air_to_end_with_the_crc() {
+  for (const CrcCase &c : crcCases) {
+    // Given
+    TestHal.ClearOrders();
+    OregonV3 oregonv3(&TestHal);
+    LoadCrcCase(oregonv3, c);
+
+    // When
+    oregonv3.Send();
+
+    // Then: bytes 0-8, the expected CRC last, byte 10 not sent
+    std::vector<uint8_t> frame = {0xFF, 0xFF};
+    frame.insert(frame.end(), oregonv3.GetMessage(), oregonv3.GetMessage() + 9);
+    frame.push_back(c.crc);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE((ExpectedRuns(frame) + "L").c_str(),
+                                     RecordedOrders().c_str(), c.id);
+  }
+}
+
 // @req FUNC-OREGON-015
 void Expect_reused_instance_to_recompute_the_crc() {
   // Given
@@ -756,7 +807,7 @@ int main(int, char **) {
   RUN_TEST(Expect_good_hardware_orders_for_one);
   RUN_TEST(Expect_bitread_to_read_each_bit_separately);
   RUN_TEST(Expect_nibbles_to_be_sent_lsb_first);
-  RUN_TEST(Expect_messages_to_have_preamble_and_postamble);
+  RUN_TEST(Expect_frame_shape_to_depend_on_the_device_id);
   RUN_TEST(Expect_equal_adjacent_halves_merged_into_one_delay_across_bits);
   RUN_TEST(Expect_every_delay_to_follow_a_level_change);
 
@@ -781,6 +832,7 @@ int main(int, char **) {
   RUN_TEST(Expect_reused_instance_to_recompute_the_crc);
 
   RUN_TEST(Expect_thgr228n_crc_in_byte_9_and_byte_10_zero);
+  RUN_TEST(Expect_thgr228n_frame_on_air_to_end_with_the_crc);
 
   return UNITY_END();
 }
