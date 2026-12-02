@@ -32,13 +32,13 @@
 **Description:** Every byte of an Oregon frame (preamble, payload and postamble) goes out low nibble (bits 0–3) first, then high nibble (bits 4–7), each bit as in [FUNC-OREGON-001](#func-oregon-001) and [FUNC-OREGON-002](#func-oregon-002).
 
 ### FUNC-OREGON-004
-**Title:** Oregon frame is 24 one bits, the 11-byte payload, then 8 zero bits
+**Title:** Oregon frame is a one-bit preamble then the payload; a THGR228N frame is 16 one bits then bytes 0–9 and ends after the CRC
 
 **Status:** validated
 
 **Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002)
 
-**Description:** Every Oregon frame starts with a 24 one-bit preamble (three `0xFF` bytes), then carries the 11-byte payload, and ends with an 8 zero-bit postamble (one `0x00` byte).
+**Description:** Every Oregon frame starts with a preamble of one bits, then carries the payload. A THGR228N frame (ID `0x1A 0x2D`) has a 16 one-bit preamble (two `0xFF` bytes) and ends right after byte 9, its CRC: byte 10 and a postamble are not sent. THN132N and BTHR918 frames keep a 24 one-bit preamble (three `0xFF` bytes), the 11-byte payload and an 8 zero-bit postamble (one `0x00` byte). Reason: real THGN132N and THGR122N sensors send 76 bits ending with the CRC; the RAR502 base station detects a THGR228N frame of that shape and not the longer one.
 
 ### FUNC-OREGON-005
 **Title:** Positive temperature rounded to the tenth, clamped to 99.9 °C, sent as tenths, units and tens digits in payload bytes 4–5
@@ -144,9 +144,9 @@
 
 **Status:** validated
 
-**Dependencies:** [FUNC-OREGON-012](#func-oregon-012)
+**Dependencies:** [FUNC-OREGON-004](#func-oregon-004), [FUNC-OREGON-012](#func-oregon-012)
 
-**Description:** A THGR228N frame (ID `0x1A 0x2D`) carries a CRC-8 in byte 9 (nibbles 18–19, low nibble first); byte 10 stays 0x00. CRC: polynomial 0x07, initial value 0x42, no final XOR, over nibbles 1–5 then 8–15 (sync nibble 0 and rolling code nibbles 6–7 excluded), each nibble shifted in MSB first, then 8 zero bits. Reason: real THGN132N/THGR122N sensors send it and original Oregon base stations can check it; RFLink ignores it. THN132N and BTHR918 frames are unchanged: their CRC parameters are unverified. Source: shumphries.ca, 2022-12-04 (THGR122NX). Examples: real THGN132N payload `1A2D10013119000626` gives 0xBE; `1A2D40C45021700639` gives 0x9D.
+**Description:** A THGR228N frame (ID `0x1A 0x2D`) carries a CRC-8 in byte 9 (nibbles 18–19, low nibble first); byte 10 stays 0x00 in the payload and is not sent ([FUNC-OREGON-004](#func-oregon-004)). CRC: polynomial 0x07, initial value 0x42, no final XOR, over nibbles 1–5 then 8–15 (sync nibble 0 and rolling code nibbles 6–7 excluded), each nibble shifted in MSB first, then 8 zero bits. Reason: real THGN132N/THGR122N sensors send it and original Oregon base stations can check it; RFLink ignores it. THN132N and BTHR918 frames are unchanged: their CRC parameters are unverified. Source: shumphries.ca, 2022-12-04 (THGR122NX). Examples: real THGN132N payload `1A2D10013119000626` gives 0xBE; `1A2D40C45021700639` gives 0x9D.
 
 ### FUNC-OREGON-017
 **Title:** A tinySensor THGR228N emitter is accepted by an original Oregon Scientific base station

@@ -132,11 +132,11 @@
 
 **Status:** validated
 
-**Dependencies:** [CONF-BUILD-003](#conf-build-003), [CONF-BUILD-005](#conf-build-005), [CONF-BUILD-007](#conf-build-007), [CONF-BUILD-008](#conf-build-008), [CONF-BUILD-012](#conf-build-012), [CONF-BUILD-013](#conf-build-013), [CONF-BUILD-016](#conf-build-016)
+**Dependencies:** [CONF-BUILD-003](#conf-build-003), [CONF-BUILD-005](#conf-build-005), [CONF-BUILD-007](#conf-build-007), [CONF-BUILD-008](#conf-build-008), [CONF-BUILD-012](#conf-build-012), [CONF-BUILD-013](#conf-build-013), [CONF-BUILD-016](#conf-build-016), [CONF-BUILD-017](#conf-build-017)
 
 **Verification:** build — `pio run -d emitter -e mushroom`
 
-**Description:** The `mushroom` board is a cut-down v2.2 with a BME280. Its 18650 is charged by a TP4056, and a 3.3 V buck-boost supplies VCC, so VCC is not the battery voltage and PA1 reads half of it. It sends Oregon temperature and humidity without pressure on channel 3 with rolling code 0x3C. The mushroom unit sends a measurement about every 43 s (40–46 s measured), the rate of a THGN132N on channel 3. Reason: the RAR502 base station shows "--" when the interval is longer. The X10 meter 7 reports the battery through a divider of 2. The low-battery threshold is 3000 mV, so the discharge stays tracked down to 3.0 V while the buck-boost keeps VCC steady. The 1.1 V reference is calibrated at 1104 mV (4040 mV measured on J13 against 4026 mV reported). The temperature is corrected by +0.9 °C (`TEMPERATURE_OFFSET=0.9`): side by side with two reference thermometers, the BME280 reads 0.9 °C low, which is within its tolerance. The environment is part of the default build, and the environment docs list it with its battery and threshold.
+**Description:** The `mushroom` board is a cut-down v2.2 with a BME280. Its 18650 is charged by a TP4056, and a 3.3 V buck-boost supplies VCC, so VCC is not the battery voltage and PA1 reads half of it. It sends Oregon temperature and humidity without pressure on channel 3 with rolling code 0x3C. The mushroom unit sends a measurement every 43.0 s (42.9–43.1 s measured at room temperature), the period of a THGN132N on channel 3. Reason: the RAR502 base station tracks each channel on that period and loses an emitter that drifts by about 2 s. The X10 meter 7 reports the battery through a divider of 2. The low-battery threshold is 3000 mV, so the discharge stays tracked down to 3.0 V while the buck-boost keeps VCC steady. The 1.1 V reference is calibrated at 1104 mV (4040 mV measured on J13 against 4026 mV reported). The temperature is corrected by +0.9 °C (`TEMPERATURE_OFFSET=0.9`): side by side with two reference thermometers, the BME280 reads 0.9 °C low, which is within its tolerance. The environment is part of the default build, and the environment docs list it with its battery and threshold.
 
 ### CONF-BUILD-015
 **Title:** CI runs every emitter native test environment and builds every emitter board environment
@@ -159,6 +159,15 @@
 **Description:** `TEMPERATURE_OFFSET` is a per-board correction in °C, decimal and possibly negative, added to the measured temperature before the environment frame rounds and clamps it. Like `INTERNAL_1v1`, it calibrates a sensor whose error is constant from one reading to the next. It applies to whichever sensor gives the temperature ([CONF-BUILD-002](#conf-build-002)), with Oregon and Lacrosse alike. When it is not set, it is 0. A failed temperature read stays unsent: the offset never creates a temperature. Humidity, pressure, luminosity and the X10 meters are not corrected.
 
 **Examples:** with `TEMPERATURE_OFFSET=1.3`, a BME280 reading of 20.96 °C sends 22.3 °C; a DS18B20 reading of 21 °C sends 22.3 °C; −1.0 °C sends 0.3 °C; 99.0 °C sends 99.9 °C; a failed DS18B20 read sends no environment frame. With `TEMPERATURE_OFFSET=-0.5`, 21.0 °C sends 20.5 °C.
+
+### CONF-BUILD-017
+**Title:** Sleep time can be set in nominal watchdog milliseconds
+
+**Status:** validated
+
+**Dependencies:** [CONF-BUILD-006](#conf-build-006)
+
+**Description:** An environment can set the sleep between two cycles with `SLEEP_TIME_MS`, in nominal watchdog milliseconds, resolved to 16 ms; it takes precedence over `SLEEP_TIME_IN_SECONDS`. Reason: the watchdog runs at a board-specific rate, so matching an Oregon channel period needs a bench-calibrated value finer than 8 s. Example: `SLEEP_TIME_MS=40250` sleeps five 8 s periods then one 250 ms period.
 
 ### CONF-DECODE-002
 **Title:** CI and pre-commit cover tinyDecoders: lint, native tests and the promini and promicro builds
