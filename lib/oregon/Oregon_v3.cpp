@@ -60,6 +60,9 @@ void OregonV3::SendBit(bool one) {
 }
 
 void OregonV3::SendBits(const uint8_t *data, uint8_t size) {
+  // Keep the variable shift: its per-bit cost (~4 us more each bit at 1 MHz)
+  // is part of the timing the RAR502 accepts. A constant-time shift (b >>= 1)
+  // was rejected on the bench (2026-12-02), cause unknown.
   for (uint8_t i = 0; i < size; ++i)
     for (uint8_t bit = 0; bit < 8; ++bit) SendBit(BITREAD(data[i], bit));
 }
