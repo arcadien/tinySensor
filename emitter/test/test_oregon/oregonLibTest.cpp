@@ -41,39 +41,29 @@ static const unsigned char
     EXPECTED_ORDERS_FOR_ONE[OregonV3::ORDERS_COUNT_FOR_A_BIT] = {'L', 'D', 'H',
                                                                  'P', 'L', 'D'};
 
-static const unsigned char
-    EXPECTED_POSTAMBLE[2 * OregonV3::ORDERS_COUNT_FOR_A_BIT] = {
-        // postamble : two nibbles at zero
-        'H', 'D', 'L', 'P', 'H', 'D',  // 0
-        'H', 'D', 'L', 'P', 'H', 'D'   // 0
-};
+// Expected Oregon tokens for a byte stream, built independently of the
+// encoder: Manchester halves (zero = H L L H, one = L H H L), bits 0-7 of each
+// byte in order, equal adjacent halves merged into one run, then one level
+// token and one delay per run ('D' = 1 half, 'P' = 2 halves).
+static std::string ExpectedRuns(const std::vector<uint8_t> &bytes) {
+  std::string halves;
+  for (uint8_t b : bytes)
+    for (int bit = 0; bit < 8; bit++)
+      halves += ((b >> bit) & 1) ? "LHHL" : "HLLH";
+  std::string tokens;
+  for (size_t i = 0; i < halves.size();) {
+    size_t n = 1;
+    while (i + n < halves.size() && halves[i + n] == halves[i]) n++;
+    tokens += halves[i];
+    tokens += n == 1 ? 'D' : 'P';
+    i += n;
+  }
+  return tokens;
+}
 
-static const unsigned char EXPECTED_PREAMBLE[OregonV3::PREAMBLE_BYTE_LENGTH] = {
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-    'L', 'D', 'H', 'P', 'L', 'D',  // 1
-};
+static std::string RecordedOrders() {
+  return std::string(TestHal.Orders.begin(), TestHal.Orders.end());
+}
 
 static std::string MessageNibblesToString(const unsigned char *message,
                                           unsigned char length) {
@@ -147,49 +137,76 @@ void Expect_good_hardware_orders_for_one() {
 }
 // @req FUNC-OREGON-003
 void Expect_nibbles_to_be_sent_lsb_first() {
+  // Given
   OregonV3 oregonv3(&TestHal);
+  uint8_t value = 0b00010010;  // bits sent: 0 1 0 0 | 1 0 0 0
 
-  // Send one byte
-  uint8_t value = 0b00010010;
+  // When
   oregonv3.SendData(&value, 1);
 
-  unsigned char expectedOrders[8 * OregonV3::ORDERS_COUNT_FOR_A_BIT] = {
-      'H', 'D', 'L', 'P', 'H', 'D',  // 0
-      'L', 'D', 'H', 'P', 'L', 'D',  // 1
-      'H', 'D', 'L', 'P', 'H', 'D',  // 0
-      'H', 'D', 'L', 'P', 'H', 'D',  // 0
-      'L', 'D', 'H', 'P', 'L', 'D',  // 1
-      'H', 'D', 'L', 'P', 'H', 'D',  // 0
-      'H', 'D', 'L', 'P', 'H', 'D',  // 0
-      'H', 'D', 'L', 'P', 'H', 'D'   // 0
-  };
-  unsigned char *actualOrdersForOneByte = TestHal.GetOrders();
-  TEST_ASSERT_EQUAL_CHAR_ARRAY(expectedOrders, actualOrdersForOneByte,
-                               8 * OregonV3::ORDERS_COUNT_FOR_A_BIT);
+  // Then
+  TEST_ASSERT_EQUAL_STRING("HDLPHDLDHPLDHDLPHPLPHDLDHPLDHDLPHPLPHPLPHD",
+                           RecordedOrders().c_str());
 }
+
+struct RunCase {
+  const char *id;
+  uint8_t byte;
+  const char *orders;
+};
+
+// Bits go out LSB first. Across a bit boundary: zero,zero -> H D L P H P
+// L P H D; one,one -> L D H P L P H P L D; zero,one -> H D L P H D L D H P
+// L D (0x02 starts with it).
+static const RunCase runCases[] = {
+    {"0x00-zeros-merge", 0x00, "HDLPHPLPHPLPHPLPHPLPHPLPHPLPHPLPHD"},
+    {"0xFF-ones-merge", 0xFF, "LDHPLPHPLPHPLPHPLPHPLPHPLPHPLPHPLD"},
+    {"0x02-zero-then-one", 0x02, "HDLPHDLDHPLDHDLPHPLPHPLPHPLPHPLPHPLPHD"},
+    {"0x55-one-zero-alternate", 0x55,
+     "LDHPLDHDLPHDLDHPLDHDLPHDLDHPLDHDLPHDLDHPLDHDLPHD"},
+};
+
+// @req FUNC-OREGON-001
+// @req FUNC-OREGON-002
+void Expect_equal_adjacent_halves_merged_into_one_delay_across_bits() {
+  for (const RunCase &c : runCases) {
+    // Given
+    TestHal.ClearOrders();
+    OregonV3 oregonv3(&TestHal);
+
+    // When
+    oregonv3.SendData(&c.byte, 1);
+
+    // Then
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(c.orders, RecordedOrders().c_str(), c.id);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(ExpectedRuns({c.byte}).c_str(),
+                                     RecordedOrders().c_str(), c.id);
+  }
+}
+
 // @req FUNC-OREGON-004
+// @req FUNC-OREGON-001
+// @req FUNC-OREGON-002
 void Expect_messages_to_have_preamble_and_postamble() {
   // The specification document says that the SYNC must be sent.
   // With the RFLINK decoder, which is the reference for this library,
   // the SYNC is not needed.
+  // Given
   OregonV3 oregonv3(&TestHal);
 
+  // When
   oregonv3.Send();
 
-  auto ordersCount = (6 * 4 + /* 4 +*/ 1) * OregonV3::ORDERS_COUNT_FOR_A_BIT;
-
-  unsigned char expected[ordersCount];
-
-  memcpy(expected, EXPECTED_PREAMBLE,
-         OregonV3::PREAMBLE_BYTE_LENGTH * sizeof(unsigned char));
-
-  memcpy(expected + OregonV3::PREAMBLE_BYTE_LENGTH, EXPECTED_POSTAMBLE,
-         OregonV3::POSTAMBLE_BYTE_LENGTH * sizeof(unsigned char));
-
-  unsigned char *actualEmptyMessageOrders;
-  actualEmptyMessageOrders = TestHal.GetOrders();
-  TEST_ASSERT_EQUAL_CHAR_ARRAY(expected, actualEmptyMessageOrders, ordersCount);
+  // Then
+  std::vector<uint8_t> frame = {0xFF, 0xFF, 0xFF};
+  frame.insert(frame.end(), oregonv3.GetMessage(),
+               oregonv3.GetMessage() + OregonV3::MESSAGE_SIZE_IN_BYTES);
+  frame.push_back(0x00);
+  // the frame ends with the radio switched off
+  TEST_ASSERT_EQUAL_STRING((ExpectedRuns(frame) + "L").c_str(),
+                           RecordedOrders().c_str());
 }
+
 /*
  * Oregon v2.1 layout as decoded by RFLink Plugins/Plugin_048.c (couin3),
  * nibble 2i being the low nibble of byte i (nibble 0 is the sync nibble 0xA):
@@ -693,6 +710,45 @@ void Expect_reused_instance_to_recompute_the_crc() {
   TEST_ASSERT_EQUAL_HEX8(0x00, oregonv3.GetMessage()[10]);
 }
 
+// @req FUNC-OREGON-001
+// @req FUNC-OREGON-002
+void Expect_every_delay_to_follow_a_level_change() {
+  for (const ReferenceCase &c : referenceCases) {
+    // Given
+    TestHal.ClearOrders();
+    OregonV3 oregonv3(&TestHal);
+    oregonv3.SetChannel(c.channel);
+    oregonv3.SetRollingCode(c.rollingCode);
+    oregonv3.SetBatteryLow(c.batteryLow);
+    if (c.fields & TEMP)
+      oregonv3.SetTemperature(c.temperature);
+    if (c.fields & HUM)
+      oregonv3.SetHumidity(c.humidity);
+    if (c.fields & PRES)
+      oregonv3.SetPressure(c.pressure);
+
+    // When
+    oregonv3.Send();
+
+    // Then: tokens alternate level, delay, each level differing from the
+    // previous one; the final radio-off 'L' has no delay
+    std::string orders = RecordedOrders();
+    TEST_ASSERT_EQUAL_CHAR_MESSAGE('L', orders.back(), c.id);
+    orders += 'D';
+    TEST_ASSERT_TRUE_MESSAGE(orders.size() % 2 == 0, c.id);
+    char previousLevel = 0;
+    for (size_t i = 0; i < orders.size(); i += 2) {
+      std::string at = std::string(c.id) + " at token " + std::to_string(i);
+      TEST_ASSERT_TRUE_MESSAGE(orders[i] == 'H' || orders[i] == 'L',
+                               at.c_str());
+      TEST_ASSERT_TRUE_MESSAGE(orders[i + 1] == 'D' || orders[i + 1] == 'P',
+                               at.c_str());
+      TEST_ASSERT_NOT_EQUAL_MESSAGE(previousLevel, orders[i], at.c_str());
+      previousLevel = orders[i];
+    }
+  }
+}
+
 int main(int, char **) {
   UNITY_BEGIN();
 
@@ -701,6 +757,8 @@ int main(int, char **) {
   RUN_TEST(Expect_bitread_to_read_each_bit_separately);
   RUN_TEST(Expect_nibbles_to_be_sent_lsb_first);
   RUN_TEST(Expect_messages_to_have_preamble_and_postamble);
+  RUN_TEST(Expect_equal_adjacent_halves_merged_into_one_delay_across_bits);
+  RUN_TEST(Expect_every_delay_to_follow_a_level_change);
 
   RUN_TEST(Expect_right_negative_temperature_encoding);
   RUN_TEST(Expect_negative_sign_to_share_byte_6_with_humidity_units);
