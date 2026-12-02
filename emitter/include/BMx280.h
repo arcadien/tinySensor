@@ -10,7 +10,9 @@ class BMx280 {
  public:
   BMx280() { _bmX280.setI2CAddress(0x76); }
 
-  void Begin() { _bmX280.beginI2C(); }
+  // true when the chip ID reads 0x58 (BMP280) or 0x60 (BME280).
+  // noinline: LTO otherwise unrolls the retry loop around it (~180 B flash).
+  __attribute__((noinline)) bool Begin() { return _bmX280.beginI2C(); }
 
   float GetTemperature() { return _bmX280.readTempC(); }
   float GetPressure() { return _bmX280.readFloatPressure(); }
@@ -20,7 +22,15 @@ class BMx280 {
 
 #else
  public:
-  void Begin() {}
+  // Test hook: failing Begin() calls left before one succeeds; < 0 = never.
+  static inline int NativeFailuresBeforeId = 0;
+  bool Begin() {
+    if (NativeFailuresBeforeId == 0)
+      return true;
+    if (NativeFailuresBeforeId > 0)
+      NativeFailuresBeforeId--;
+    return false;
+  }
   float GetTemperature() { return 0; }
   float GetPressure() { return 0; }
   float GetHumidity() { return 0; }

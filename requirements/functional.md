@@ -5,22 +5,22 @@
 <!-- Functional requirements state observable behaviour (radio frames, values, screen, serial lines); class names, signatures and memory layout belong in technical.md. -->
 
 ### FUNC-OREGON-001
-**Title:** Oregon zero bit is radio high 512 µs, low 1024 µs, high 512 µs
+**Title:** Oregon zero bit is radio high a half-bit, low a full bit, high a half-bit, at 1024 Hz, with the high/low split of a THGN132N
 
 **Status:** validated
 
 **Dependencies:** —
 
-**Description:** The Oregon encoder sends a zero bit as the radio output high for 512 µs, low for 1024 µs, then high for 512 µs. A zero bit has no other form on air.
+**Description:** The Oregon encoder sends a zero bit as the radio output high for a half-bit, low for a full bit, then high for a half-bit. At the data input of the emitter's radio module, averaged over one frame: high half-bit 401 µs, low half-bit 566 µs, high full bit 899 µs, low full bit 1052 µs, each ± 10 µs; an adjacent high and low pulse of the same length together last 976 µs ± 2 % and 1952 µs ± 2 %. No single pulse of a frame lies outside these bounds: high half-bit 350–430 µs, low half-bit 540–590 µs, high full bit 865–945 µs, low full bit 1000–1095 µs. Reason: real Oregon sensors send at 1024 Hz with high pulses shorter than low ones (THGN132N), and the RAR502 base station accepts these durations but rejects frames with a single pulse outside them. A zero bit has no other form on air.
 
 ### FUNC-OREGON-002
-**Title:** Oregon one bit is radio low 512 µs, high 1024 µs, low 512 µs
+**Title:** Oregon one bit is radio low a half-bit, high a full bit, low a half-bit
 
 **Status:** validated
 
-**Dependencies:** —
+**Dependencies:** [FUNC-OREGON-001](#func-oregon-001)
 
-**Description:** The Oregon encoder sends a one bit as the radio output low for 512 µs, high for 1024 µs, then low for 512 µs. A one bit has no other form on air.
+**Description:** The Oregon encoder sends a one bit as the radio output low for a half-bit, high for a full bit, then low for a half-bit, with the on-air durations of [FUNC-OREGON-001](#func-oregon-001). A one bit has no other form on air.
 
 ### FUNC-OREGON-003
 **Title:** Oregon bytes go out low nibble first
@@ -32,13 +32,13 @@
 **Description:** Every byte of an Oregon frame (preamble, payload and postamble) goes out low nibble (bits 0–3) first, then high nibble (bits 4–7), each bit as in [FUNC-OREGON-001](#func-oregon-001) and [FUNC-OREGON-002](#func-oregon-002).
 
 ### FUNC-OREGON-004
-**Title:** Oregon frame is 24 one bits, the 11-byte payload, then 8 zero bits
+**Title:** Oregon frame is a one-bit preamble then the payload; a THGR228N frame is 16 one bits then bytes 0–9 and ends after the CRC
 
 **Status:** validated
 
 **Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002)
 
-**Description:** Every Oregon frame starts with a 24 one-bit preamble (three `0xFF` bytes), then carries the 11-byte payload, and ends with an 8 zero-bit postamble (one `0x00` byte).
+**Description:** Every Oregon frame starts with a preamble of one bits, then carries the payload. A THGR228N frame (ID `0x1A 0x2D`) has a 16 one-bit preamble (two `0xFF` bytes) and ends right after byte 9, its CRC: byte 10 and a postamble are not sent. THN132N and BTHR918 frames keep a 24 one-bit preamble (three `0xFF` bytes), the 11-byte payload and an 8 zero-bit postamble (one `0x00` byte). Reason: real THGN132N and THGR122N sensors send 76 bits ending with the CRC; the RAR502 base station detects a THGR228N frame of that shape and not the longer one.
 
 ### FUNC-OREGON-005
 **Title:** Positive temperature rounded to the tenth, clamped to 99.9 °C, sent as tenths, units and tens digits in payload bytes 4–5
@@ -74,7 +74,7 @@
 
 **Dependencies:** —
 
-**Description:** Byte 8 (frame nibbles 16–17) holds the pressure rounded to the nearest whole hPa (halves up), minus 795, clamped to 0–255 (795–1050 hPa): 1013.4 hPa sends 218, 1013.5 hPa sends 219. Offset source: the user's RFLink gateway shows an early tinySensor (old firmware, this same layout) as Home Assistant `sensor.oregonbth_5a23` at 975 hPa while the receiver captured byte 8 = `0xB4` (180 + 795) in the same frame (2026-11-11); this restores that firmware's layout. Byte 9 holds a forecast code chosen from the rounded pressure: 0x30 (rain, < 1000 hPa), 0x20 (cloudy, < 1010), 0x60 (partly cloudy, < 1025) or 0xC0 (sunny, ≥ 1025).
+**Description:** Byte 8 (frame nibbles 16–17) holds the pressure rounded to the nearest whole hPa (halves up), minus 795, clamped to 0–255 (795–1050 hPa): 1013.4 hPa sends 218, 1013.5 hPa sends 219. Reason: this is the layout of the early tinySensor firmware, which the user's RFLink gateway decodes as hPa − 795 (Home Assistant `sensor.oregonbth_5a23`). Byte 9 holds a forecast code chosen from the rounded pressure: 0x30 (rain, < 1000 hPa), 0x20 (cloudy, < 1010), 0x60 (partly cloudy, < 1025) or 0xC0 (sunny, ≥ 1025).
 
 ### FUNC-OREGON-009
 **Title:** Channel 1–3 sent as a one-bit mask in the high nibble of byte 2; another value is ignored
@@ -126,18 +126,36 @@
 
 **Status:** validated
 
-**Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002), [FUNC-OREGON-003](#func-oregon-003), [FUNC-OREGON-004](#func-oregon-004), [FUNC-OREGON-005](#func-oregon-005), [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-007](#func-oregon-007), [FUNC-OREGON-008](#func-oregon-008), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-010](#func-oregon-010), [FUNC-OREGON-011](#func-oregon-011), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013)
+**Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002), [FUNC-OREGON-003](#func-oregon-003), [FUNC-OREGON-004](#func-oregon-004), [FUNC-OREGON-005](#func-oregon-005), [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-007](#func-oregon-007), [FUNC-OREGON-008](#func-oregon-008), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-010](#func-oregon-010), [FUNC-OREGON-011](#func-oregon-011), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013), [FUNC-OREGON-016](#func-oregon-016)
 
-**Description:** The 11-byte payload is: THN132N channel 1, rolling code 0x3C, battery low, −10.2 °C gives `EA4C103C2410D803000000`; THGR228N channel 3, rolling code 0xC4, 21.5 °C, 67 % gives `1A2D40C450217006390000`; BTHR918 channel 3, rolling code 0x7E, battery low, 21.5 °C, 60 %, 1013 hPa gives `5A5D407E54210006DA605F`. Read with the RFLink `Plugins/Plugin_048.c` (couin3) field formulas and the 795 hPa offset ([FUNC-OREGON-008](#func-oregon-008)), these payloads give back their inputs.
+**Description:** The 11-byte payload is: THN132N channel 1, rolling code 0x3C, battery low, −10.2 °C gives `EA4C103C2410D803000000`; THGR228N channel 3, rolling code 0xC4, 21.5 °C, 67 % gives `1A2D40C450217006399D00`; BTHR918 channel 3, rolling code 0x7E, battery low, 21.5 °C, 60 %, 1013 hPa gives `5A5D407E54210006DA605F`. Byte 9 of the THGR228N payload is its CRC ([FUNC-OREGON-016](#func-oregon-016)). Read with the RFLink `Plugins/Plugin_048.c` (couin3) field formulas and the 795 hPa offset ([FUNC-OREGON-008](#func-oregon-008)), these payloads give back their inputs.
 
 ### FUNC-OREGON-015
 **Title:** A reused Oregon encoder carries no field value over from a previous frame
 
 **Status:** validated
 
-**Dependencies:** [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013), [FUNC-OREGON-014](#func-oregon-014)
+**Dependencies:** [FUNC-OREGON-006](#func-oregon-006), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-012](#func-oregon-012), [FUNC-OREGON-013](#func-oregon-013), [FUNC-OREGON-014](#func-oregon-014), [FUNC-OREGON-016](#func-oregon-016)
 
-**Description:** When one encoder sends several frames, each new value fully replaces the previous one: a non-negative temperature clears the sign bit; a new channel replaces the previous channel; the checksum is computed again. The set of measurements stays cumulative ([FUNC-OREGON-013](#func-oregon-013)). Example: one encoder given the [FUNC-OREGON-014](#func-oregon-014) THN132N inputs, then the THGR228N inputs, then the BTHR918 inputs, sends each [FUNC-OREGON-014](#func-oregon-014) payload exactly.
+**Description:** When one encoder sends several frames, each new value fully replaces the previous one: a non-negative temperature clears the sign bit; a new channel replaces the previous channel; the checksum and the CRC ([FUNC-OREGON-016](#func-oregon-016)) are computed again. The set of measurements stays cumulative ([FUNC-OREGON-013](#func-oregon-013)). Example: one encoder given the [FUNC-OREGON-014](#func-oregon-014) THN132N inputs, then the THGR228N inputs, then the BTHR918 inputs, sends each [FUNC-OREGON-014](#func-oregon-014) payload exactly.
+
+### FUNC-OREGON-016
+**Title:** THGR228N frames carry the Oregon CRC-8 in byte 9
+
+**Status:** validated
+
+**Dependencies:** [FUNC-OREGON-004](#func-oregon-004), [FUNC-OREGON-012](#func-oregon-012)
+
+**Description:** A THGR228N frame (ID `0x1A 0x2D`) carries a CRC-8 in byte 9 (nibbles 18–19, low nibble first); byte 10 stays 0x00 in the payload and is not sent ([FUNC-OREGON-004](#func-oregon-004)). CRC: polynomial 0x07, initial value 0x42, no final XOR, over nibbles 1–5 then 8–15 (sync nibble 0 and rolling code nibbles 6–7 excluded), each nibble shifted in MSB first, then 8 zero bits. Reason: real THGN132N/THGR122N sensors send it and original Oregon base stations can check it; RFLink ignores it. THN132N and BTHR918 frames are unchanged: their CRC parameters are unverified. Source: shumphries.ca, 2022-12-04 (THGR122NX). Examples: real THGN132N payload `1A2D10013119000626` gives 0xBE; `1A2D40C45021700639` gives 0x9D.
+
+### FUNC-OREGON-017
+**Title:** A tinySensor THGR228N emitter is accepted by an original Oregon Scientific base station
+
+**Status:** validated
+
+**Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002), [FUNC-OREGON-016](#func-oregon-016)
+
+**Description:** An original Oregon Scientific base station that receives real Oregon sensors also shows a tinySensor emitter sending THGR228N frames: it appears on its channel with the temperature and humidity of its frames. Reason: tinySensors share a base station with Oregon sensors. Reference station: RAR502 (receives a THGN132N on channel 1 and a THGR122N on channel 2).
 
 ### FUNC-LACROSSE-001
 **Title:** Lacrosse frame starts with 10 zero bits then a one start bit
@@ -339,6 +357,17 @@
 
 **Description:** On a build with a BH1750 and while the battery is not low, each cycle starts a one-time high-resolution measurement on the sensor at I2C address 0x23, waits 150 ms, reads the lux value and sends it twice in a Lacrosse luminosity frame ([FUNC-LACROSSE-007](#func-lacrosse-007)), for better reception.
 
+### FUNC-SENSOR-004
+**Title:** A BME280 or BMP280 is read only once it identifies itself, so the first cycle after power-up is as valid as the next; a sensor that does not answer sends no value
+
+**Status:** validated
+
+**Dependencies:** [FUNC-SENSOR-001](#func-sensor-001), [PLAT-POWER-002](platform.md#plat-power-002), [CONF-BUILD-002](configuration.md#conf-build-002), [CONF-BUILD-016](configuration.md#conf-build-016)
+
+**Description:** On a build with a BME280 or BMP280, each cycle reads the sensor only after it identifies itself as a BMP280 or BME280, so the first cycle after power-up (reset, flash, battery reconnect) is as valid as later ones. When it has not identified itself within 120 ms of the sensor rail turning on, the cycle uses no value from it: when it gives the temperature, no environment frame is sent ([CONF-BUILD-002](configuration.md#conf-build-002)). Reason: a wrong value is worse than a missing one; a sensor read before it is ready returns 0 or garbage.
+
+**Examples:** after a flash at 20 °C ambient, the first environment frame carries about 20 °C, like the next cycle. With the sensor unplugged, the cycle still sends its X10 battery frame but no environment frame; the offset never turns the missing reading into a value.
+
 ### FUNC-ANALOG-001
 **Title:** Auxiliary analog input on PA0 measured in millivolts
 
@@ -393,7 +422,7 @@
 
 **Dependencies:** [FUNC-OREGON-001](#func-oregon-001), [FUNC-OREGON-002](#func-oregon-002), [FUNC-OREGON-003](#func-oregon-003), [FUNC-OREGON-004](#func-oregon-004), [FUNC-OREGON-009](#func-oregon-009), [FUNC-OREGON-010](#func-oregon-010), [FUNC-OREGON-011](#func-oregon-011), [FUNC-OREGON-012](#func-oregon-012), [TECH-DECODE-003](technical.md#tech-decode-003)
 
-**Description:** The receiver decodes Oregon v2.1 frames from the radio pulses. Windows: short 150–731 µs, long 732–1199 µs (origin: RFLink `OregonDecoderV2`, `Plugins/Plugin_048.c` (couin3) lines 322-324, threshold moved from 600 µs). 732 µs is the midpoint of the nominal half-bit (488 µs) and bit (976 µs) at 1024 Hz: a weak commercial THGN132N on the RXB6 (bench, 2026-11-12) gives highs ~80 µs short and lows ~80 µs long (short lows up to 649 µs, long highs from 800 µs), which the 600 µs threshold rejected (5 frames decoded vs 203 by an RFLink gateway over 2 h). Each bit is a long pulse whose level is the bit value; between two bits comes either one long pulse of the opposite level (next bit equal) or two short pulses, opposite then same level (next bit inverted). Sync: a long high pulse starts a run of at least 12 one bits (RFLink's 24 long pulses, line 333), ended by a zero bit where `b0` starts (its low nibble is the sync nibble 0xA). Bytes `b0..b10` are least significant bit first; nibble `2i` is the low nibble of `b(i)`. `b0 b1` must be `0xEA 0x4C` (c = 13), `0x1A 0x2D` or `0x1A 0x3D` (c = 16), or `0x5A 0x5D` (c = 20); nibbles `c` and `c+1` are the low and high nibbles of (sum of nibbles `0..c-1` − 0xA) & 0xFF (lines 465, 654, 698); later nibbles are ignored. A frame is decoded on the long pulse of its last checksum bit (frame bit 60, 72 or 88). Until the next one, its device ID is `b0 b1`, its channel is 1, 2 or 3 when the high nibble of `b2` is 1, 2 or 4 (else 0), its rolling code is `b3`, and its battery is low when bit 2 or 3 of `b4` is set (lines 711-714). A pulse of unexpected level or duration, an unknown ID or a failed checksum drops the frame in progress, and that pulse is checked again as a sync start. Examples: each [FUNC-OREGON-014](#func-oregon-014) device sent twice gives exactly two decoded frames with its ID, channel, code and battery flag; the RFLink captures `EA4C20725C21D083`, `EA4C101360193023`, `1A2D40C4512170463E`, `1A2D1072512080E73F` (lines 644-645, 685-686) give channel/code/battery 2/0x72/low, 1/0x13/ok, 3/0xC4/ok, 1/0x72/ok; a `0x1A3D` copy with recomputed checksum is accepted; 11 sync ones or one flipped data bit are rejected; a valid frame with short lows 620 µs, short highs 400 µs, long highs 880 µs, long lows 1060 µs decodes.
+**Description:** The receiver decodes Oregon v2.1 frames from the radio pulses. Windows: short 150–731 µs, long 732–1199 µs (origin: RFLink `OregonDecoderV2`, `Plugins/Plugin_048.c` (couin3) lines 322-324, threshold moved from 600 µs). 732 µs is the midpoint of the nominal half-bit (488 µs) and bit (976 µs) at 1024 Hz. Reason: a weak commercial THGN132N on the RXB6 gives highs ~80 µs short and lows ~80 µs long (short lows up to 649 µs, long highs from 800 µs), which a 600 µs threshold rejects. Each bit is a long pulse whose level is the bit value; between two bits comes either one long pulse of the opposite level (next bit equal) or two short pulses, opposite then same level (next bit inverted). Sync: a long high pulse starts a run of at least 12 one bits (RFLink's 24 long pulses, line 333), ended by a zero bit where `b0` starts (its low nibble is the sync nibble 0xA). Bytes `b0..b10` are least significant bit first; nibble `2i` is the low nibble of `b(i)`. `b0 b1` must be `0xEA 0x4C` (c = 13), `0x1A 0x2D` or `0x1A 0x3D` (c = 16), or `0x5A 0x5D` (c = 20); nibbles `c` and `c+1` are the low and high nibbles of (sum of nibbles `0..c-1` − 0xA) & 0xFF (lines 465, 654, 698); later nibbles are ignored. A frame is decoded on the long pulse of its last checksum bit (frame bit 60, 72 or 88). Until the next one, its device ID is `b0 b1`, its channel is 1, 2 or 3 when the high nibble of `b2` is 1, 2 or 4 (else 0), its rolling code is `b3`, and its battery is low when bit 2 or 3 of `b4` is set (lines 711-714). A pulse of unexpected level or duration, an unknown ID or a failed checksum drops the frame in progress, and that pulse is checked again as a sync start. Examples: each [FUNC-OREGON-014](#func-oregon-014) device sent twice gives exactly two decoded frames with its ID, channel, code and battery flag; the RFLink captures `EA4C20725C21D083`, `EA4C101360193023`, `1A2D40C4512170463E`, `1A2D1072512080E73F` (lines 644-645, 685-686) give channel/code/battery 2/0x72/low, 1/0x13/ok, 3/0xC4/ok, 1/0x72/ok; a `0x1A3D` copy with recomputed checksum is accepted; 11 sync ones or one flipped data bit are rejected; a valid frame with short lows 620 µs, short highs 400 µs, long highs 880 µs, long lows 1060 µs decodes.
 
 ### FUNC-DECODE-005
 **Title:** Receiver reads the Oregon measurements its device ID carries in tenths, % and hPa

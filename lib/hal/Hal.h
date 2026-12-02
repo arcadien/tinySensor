@@ -25,6 +25,8 @@ class Hal {
   virtual void DelayX10Gap() = 0;           // 40000 µs
 
   virtual void Hibernate(uint16_t seconds) = 0;
+  // CONF-BUILD-017: sleeps ms, 16 ms resolution over the watchdog timeouts
+  virtual void HibernateMs(uint32_t ms) = 0;
 
   virtual void RadioGoLow() = 0;
   virtual void RadioGoHigh() = 0;

@@ -51,18 +51,40 @@ void OregonV3::SetPressure(uint16_t pressure) {
   message[8] = offset < 0 ? 0 : offset > 0xFF ? 0xFF : offset;
 }
 
-void OregonV3::SendMSB(const uint8_t data) {
-  (BITREAD(data, 4)) ? SendOne() : SendZero();
-  (BITREAD(data, 5)) ? SendOne() : SendZero();
-  (BITREAD(data, 6)) ? SendOne() : SendZero();
-  (BITREAD(data, 7)) ? SendOne() : SendZero();
+// Manchester halves of one bit: zero = H L L H, one = L H H L
+void OregonV3::SendBit(bool one) {
+  Half(!one);
+  Half(one);
+  Half(one);
+  Half(!one);
 }
 
-void OregonV3::SendLSB(const uint8_t data) {
-  (BITREAD(data, 0)) ? SendOne() : SendZero();
-  (BITREAD(data, 1)) ? SendOne() : SendZero();
-  (BITREAD(data, 2)) ? SendOne() : SendZero();
-  (BITREAD(data, 3)) ? SendOne() : SendZero();
+void OregonV3::SendBits(const uint8_t *data, uint8_t size) {
+  // Keep the variable shift: its per-bit cost (~4 us more each bit at 1 MHz)
+  // is part of the timing the RAR502 accepts. A constant-time shift (b >>= 1)
+  // was rejected on the bench (2026-12-02), cause unknown.
+  for (uint8_t i = 0; i < size; ++i)
+    for (uint8_t bit = 0; bit < 8; ++bit) SendBit(BITREAD(data[i], bit));
+}
+
+// Equal adjacent halves form one run, emitted as one level call and one delay
+// so that each on-air pulse comes from a single delay (FUNC-OREGON-001)
+void OregonV3::Half(bool high) {
+  if (_runLength != 0 && high == _runHigh) {
+    _runLength++;
+    return;
+  }
+  FlushRun();
+  _runHigh = high;
+  _runLength = 1;
+}
+
+void OregonV3::FlushRun() {
+  if (_runLength == 0)
+    return;
+  _runHigh ? _hal->RadioGoHigh() : _hal->RadioGoLow();
+  _runLength == 1 ? _hal->Delay512Us() : _hal->Delay1024Us();
+  _runLength = 0;
 }
 
 int OregonV3::Sum(uint8_t count, const uint8_t *data) {
@@ -75,27 +97,13 @@ int OregonV3::Sum(uint8_t count, const uint8_t *data) {
 }
 
 void OregonV3::SendData(const uint8_t *data, uint8_t size) {
-  for (uint8_t i = 0; i < size; ++i) {
-    SendLSB(data[i]);
-    SendMSB(data[i]);
-  }
-}
-
-void OregonV3::DelayHalfPeriod() {
-  _hal->Delay512Us();
-}
-
-void OregonV3::DelayPeriod() {
-  _hal->Delay1024Us();
+  SendBits(data, size);
+  FlushRun();
 }
 
 void OregonV3::SendZero() {
-  _hal->RadioGoHigh();
-  DelayHalfPeriod();
-  _hal->RadioGoLow();
-  DelayPeriod();
-  _hal->RadioGoHigh();
-  DelayHalfPeriod();
+  SendBit(false);
+  FlushRun();
 }
 
 void OregonV3::SetChannel(uint8_t channel) {
@@ -109,12 +117,8 @@ void OregonV3::SetRollingCode(uint8_t rollingCode) {
 }
 
 void OregonV3::SendOne() {
-  _hal->RadioGoLow();
-  DelayHalfPeriod();
-  _hal->RadioGoHigh();
-  DelayPeriod();
-  _hal->RadioGoLow();
-  DelayHalfPeriod();
+  SendBit(true);
+  FlushRun();
 }
 
 void OregonV3::SetHumidity(uint8_t humidity) {
@@ -150,6 +154,26 @@ void OregonV3::SetTemperature(float temperature) {
   message[5] = ((degrees / 10) << 4) | (degrees % 10);
 }
 
+// CRC-8 checked by Oregon base stations on THGR228N frames (FUNC-OREGON-016):
+// poly 0x07, init 0x42, nibbles 1-5 and 8-15 shifted in MSB first, then 8
+// zero bits, no final xor
+uint8_t OregonV3::Crc8() const {
+  uint16_t s = 0x42;
+  for (uint8_t k = 1; k < 18; ++k) {  // 16-17: the 8 zero bits
+    if (k == 6) {
+      k = 8;
+    }
+    uint8_t nibble = k < 16 ? (message[k / 2] >> ((k & 1) * 4)) & 0xF : 0;
+    for (int8_t j = 3; j >= 0; --j) {
+      s = (s << 1) | ((nibble >> j) & 1);
+      if (s & 0x100) {
+        s ^= 0x07;
+      }
+    }
+  }
+  return s & 0xFF;
+}
+
 void OregonV3::FinalizeMessage() {
   uint8_t messageLength = 7;
   if ((messageStatus & 0b00000100) == 0b00000100) {
@@ -174,6 +198,8 @@ void OregonV3::FinalizeMessage() {
     message[0] = 0x1A;
     message[1] = 0x2D;
     message[8] = ((Sum(8, message) - 0xa) & 0xFF);
+    message[9] = Crc8();
+    message[10] = 0;
   }
 
   if (messageLength == 11) {
@@ -190,10 +216,16 @@ void OregonV3::Send() {
 
   FinalizeMessage();
 
-  const uint8_t preamble[] = {PREAMBLE_BYTE1, PREAMBLE_BYTE2, PREAMBLE_BYTE3};
-  SendData(preamble, 3);
-  SendData(message, MESSAGE_SIZE_IN_BYTES);
-  const uint8_t postamble[] = {POSTAMBLE_VALUE};
-  SendData(postamble, 1);
+  // one contiguous buffer: no extra call overhead inside a pulse
+  uint8_t frame[3 + MESSAGE_SIZE_IN_BYTES + 1] = {
+      PREAMBLE_BYTE1, PREAMBLE_BYTE2, PREAMBLE_BYTE3};
+  memcpy(frame + 3, message, MESSAGE_SIZE_IN_BYTES);
+  frame[3 + MESSAGE_SIZE_IN_BYTES] = POSTAMBLE_VALUE;
+  // THGR228N (FUNC-OREGON-004): 2 preamble bytes, bytes 0-9, ends after CRC
+  uint8_t thgr228n = message[0] == 0x1A;
+  SendBits(frame + thgr228n, sizeof frame - 3 * thgr228n);
+  // flush the last run through Half() so it gets the same overhead as others
+  Half(!_runHigh);
+  _runLength = 0;
   _hal->RadioGoLow();
 }

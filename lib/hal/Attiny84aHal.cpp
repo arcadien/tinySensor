@@ -1,5 +1,6 @@
 #ifdef AVR
 #include <Attiny84aHal.h>
+#include <WatchdogSleep.h>
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <avr/sleep.h>
@@ -60,18 +61,62 @@ static void UseLessPowerAsPossible() {
   DIDR0 |= _BV(ADC5D) | _BV(ADC2D) | _BV(ADC1D);
 }
 
-/*
- * Puts MCU to sleep for specified number of seconds
- *
- * As the hardware watchdog is set for timeout after 8s,
- * the value used here will be divided by 8 (and rounded if needed).
- * It is better to use a multiple of 8 as value.
- */
-void sleep(uint16_t s) {
-  s >>= 3;  // or s/8
-  if (s == 0)
-    s = 1;
+// n power-down sleeps, each ended by one watchdog interrupt
+static void PowerDown(uint16_t n) {
+  while (n > 0) {
+    set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+    sleep_enable();
+    sei();
 
+    // brownout detection off for this sleep (p.36): BODS only holds for
+    // 3 cycles, so the timed sequence must directly precede the sleep
+    sleep_bod_disable();
+    sleep_cpu();
+    // here the system is sleeping
+    // here the system wakes up
+    sleep_disable();
+    n--;
+  }
+}
+
+// Short steps exist only in SLEEP_TIME_MS builds: S_02 has no flash for them
+#if defined(SLEEP_TIME_MS)
+// file scope, not on the stack: an AVR stack frame costs flash
+static uint16_t counts[WATCHDOG_STEP_COUNT];
+
+// Watchdog prescaler change, interrupt mode: WDIE | WDP bits must be written
+// within 4 cycles of WDCE | WDE (datasheet 8.5.2)
+static void SetWatchdog(uint8_t control) {
+  cli();
+  wdt_reset();
+  _WD_CONTROL_REG |= _BV(WDCE) | _BV(WDE);
+  _WD_CONTROL_REG = control;
+  sei();
+}
+
+// counts[1..9] after the 8 s part, one prescaler change per step; the 8 s
+// prescaler is restored if a step ran (CONF-BUILD-017)
+static void SleepShortSteps() {
+  bool reprogrammed = false;
+  for (uint8_t i = 1; i < WATCHDOG_STEP_COUNT; i++) {
+    if (counts[i] == 0)
+      continue;
+    // WDP value 9 - i: WDP2..0 in bits 2..0, WDP3 in bit 5
+    uint8_t wdp = 9 - i;
+    SetWatchdog(_BV(WDIE) | (wdp & 7) | ((wdp & 8) << 2));
+    reprogrammed = true;
+    PowerDown(counts[i]);
+  }
+  if (reprogrammed)
+    SetWatchdog(_BV(WDIE) | _BV(WDP3) | _BV(WDP0));
+}
+#endif
+
+/*
+ * Power-down sleep for n8 periods of the free-running 8 s watchdog, so the
+ * active time is absorbed in the first one; then the short steps if asked.
+ */
+static void sleep(uint16_t n8, bool shortSteps) {
   uint8_t PRR_backup = PRR;
   uint8_t porta_backup = PORTA;
   uint8_t portb_backup = PORTB;
@@ -94,20 +139,13 @@ void sleep(uint16_t s) {
   // ( only 4 lasts are available - p. 67)
   PORTB |= 0b00001000;
 
-  while (s > 0) {
-    set_sleep_mode(SLEEP_MODE_PWR_DOWN);
-    sleep_enable();
-    sei();
-
-    // brownout detection off for this sleep (p.36): BODS only holds for
-    // 3 cycles, so the timed sequence must directly precede the sleep
-    sleep_bod_disable();
-    sleep_cpu();
-    // here the system is sleeping
-    // here the system wakes up
-    sleep_disable();
-    s--;
-  }
+  PowerDown(n8);
+#if defined(SLEEP_TIME_MS)
+  if (shortSteps)
+    SleepShortSteps();
+#else
+  (void)shortSteps;
+#endif
 
   // restore
   PRR = PRR_backup;
@@ -159,12 +197,22 @@ void Attiny84aHal::LedOff() {
   PORTB &= ~(1 << LED_PIN);
 }
 
+// Oregon THGN132N split (FUNC-OREGON-001): OregonV3 emits one delay per
+// on-air run, waited per level; values are the on-air target minus call and
+// GPIO overhead at 1 MHz, bench calibrated
+#define OREGON_HALF_HIGH_US 289
+#define OREGON_HALF_LOW_US 459
+#define OREGON_FULL_HIGH_US 756
+#define OREGON_FULL_LOW_US 910
+
 void Attiny84aHal::RadioGoLow() {
   PORTB &= ~(1 << TX_RADIO_PIN);
+  _radioHigh = false;
 }
 
 void Attiny84aHal::RadioGoHigh() {
   PORTB |= (1 << TX_RADIO_PIN);
+  _radioHigh = true;
 }
 
 // 9600 baud bit period, minus ~25 µs of per-bit call overhead at 1 MHz
@@ -186,10 +234,16 @@ void Attiny84aHal::Delay400Us() {
   _delay_us(400);
 }
 void Attiny84aHal::Delay512Us() {
-  _delay_us(512);
+  if (_radioHigh)
+    _delay_us(OREGON_HALF_HIGH_US);
+  else
+    _delay_us(OREGON_HALF_LOW_US);
 }
 void Attiny84aHal::Delay1024Us() {
-  _delay_us(1024);
+  if (_radioHigh)
+    _delay_us(OREGON_FULL_HIGH_US);
+  else
+    _delay_us(OREGON_FULL_LOW_US);
 }
 void Attiny84aHal::Delay1s() {
   _delay_ms(1000);
@@ -260,8 +314,24 @@ uint16_t Attiny84aHal::GetRawInternal11Ref(void) {
   return AdcRead(*this, _BV(MUX0) | _BV(MUX5));
 }
 
+/*
+ * s / 8 periods of the 8 s watchdog (rounded down, minimum 1).
+ * It is better to use a multiple of 8 as value.
+ */
 void Attiny84aHal::Hibernate(uint16_t seconds) {
-  sleep(seconds);
+  seconds >>= 3;
+  sleep(seconds == 0 ? 1 : seconds, false);
+}
+
+void Attiny84aHal::HibernateMs(uint32_t ms) {
+#if defined(SLEEP_TIME_MS)
+  SplitWatchdogSleep(ms, counts);
+  sleep(counts[0], true);
+#else
+  // shortcut: only in the vtable without SLEEP_TIME_MS (main calls
+  // Hibernate), so ms / 8192 periods of 8 s; set SLEEP_TIME_MS for the split
+  sleep((uint16_t)(ms >> 13), false);
+#endif
 }
 
 #endif

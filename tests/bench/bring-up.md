@@ -17,6 +17,8 @@ Run by hand before each release, in this order, with the release candidate flash
 6. Hibernate length and sleep current → [PLAT-POWER-001](PLAT-POWER-001.md)
 7. Pins during hibernate → [PLAT-POWER-003](PLAT-POWER-003.md)
 8. Radio timings at 1 MHz → [PLAT-POWER-005](PLAT-POWER-005.md)
-9. LM35 variant only: switched 5 V → [PLAT-POWER-006](PLAT-POWER-006.md)
+9. Oregon pulse durations at the radio data pin → [FUNC-OREGON-001](FUNC-OREGON-001.md)
+10. Oregon base station shows the board → [FUNC-OREGON-017](FUNC-OREGON-017.md)
+11. LM35 variant only: switched 5 V → [PLAT-POWER-006](PLAT-POWER-006.md)
 
 For v2.0: every sheet on a v3.0 board, and B3 on the reflashed mushroom.

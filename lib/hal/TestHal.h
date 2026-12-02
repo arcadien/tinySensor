@@ -71,6 +71,9 @@ class TestHal_ : public Hal {
   void Hibernate(uint16_t seconds) override {
     std::this_thread::sleep_for(std::chrono::seconds(seconds));
   }
+  void HibernateMs(uint32_t ms) override {
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+  }
 
   void Init() override { Orders.push_back('I'); }
 };
