@@ -1,0 +1,55 @@
+# Feedback journal
+
+Dated field and bench observations behind the requirements. Requirements state the timeless what and why; the
+observations that led to them live here, newest last. A requirement may link here when useful, but never copies a
+date or a bench narrative.
+
+## 2026-11-11 — Home Assistant pressure vs captured byte 8
+
+Home Assistant `sensor.oregonbth_5a23` (an early tinySensor, old firmware, through the RFLink gateway) showed
+975 hPa while the receiver captured byte 8 = `0xB4` (180 + 795) in the same frame. This fixed the hPa − 795 offset.
+
+Requirements: [FUNC-OREGON-008](../requirements/functional.md#func-oregon-008)
+
+## 2026-11-12 — Weak commercial THGN132N on the RXB6
+
+A weak commercial THGN132N received by the RXB6 gave highs ~80 µs short and lows ~80 µs long (short lows up to
+649 µs, long highs from 800 µs). The former 600 µs short/long threshold rejected them: 5 frames decoded vs 203 by
+an RFLink gateway over 2 h. The threshold moved to 732 µs.
+
+Requirements: [FUNC-DECODE-004](../requirements/functional.md#func-decode-004)
+
+## 2026-11-25 → 2026-12-01 — Mushroom BME280 against reference thermometers
+
+The mushroom BME280 sat side by side with two reference thermometers (Home Assistant history). It read 0.9 °C low,
+within the BME280 tolerance. `TEMPERATURE_OFFSET` was first set to 1.3, then to 0.9 at the end of the comparison.
+
+Requirements: [CONF-BUILD-014](../requirements/configuration.md#conf-build-014),
+[CONF-BUILD-016](../requirements/configuration.md#conf-build-016)
+
+## 2026-12-01 — Mushroom first frame after power-up
+
+The mushroom sent 0.9 °C after a flash and 99.9 °C after a battery reconnect, then correct values on the next
+cycles: the BME280 was read before it was ready.
+
+Requirements: [FUNC-SENSOR-004](../requirements/functional.md#func-sensor-004)
+
+## 2026-12-01/02 — RAR502 base station bench
+
+- Missing CRC and 15 % slow bits fixed: still refused.
+- Symmetric high/low pulses: refused.
+- Bench run-length firmware with a THGN132N-like high/low split: accepted.
+- Per-level delays with per-bit emission (H-D-L-P-H-D per zero bit): decoded nothing (double trim). With a
+  rising-edge shift: decoded but refused. Mean widths matched, but a long pulse was either one `P` or two `D` joined
+  across a bit boundary with loop overhead, giving two pulse populations.
+- The RXB6 quantizes ~38 µs and drifts ~25 µs between sessions: not precise enough to calibrate against.
+- Pin-level capture (0.5 µs) found two outliers: a 1121 µs low at the payload/postamble call boundary and a 333 µs
+  last high.
+- eb3157c (one frame buffer, last run flushed like the others): accepted twice, base reset in between.
+- Constant-time bit shift (`b >>= 1`) variant: refused, cause unknown; the variable shift is kept.
+- The base shows "--" when the interval is too long: the mushroom interval moved to ~43 s.
+
+Requirements: [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001),
+[FUNC-OREGON-016](../requirements/functional.md#func-oregon-016),
+[FUNC-OREGON-017](../requirements/functional.md#func-oregon-017),
+[CONF-BUILD-014](../requirements/configuration.md#conf-build-014)
