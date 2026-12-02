@@ -162,10 +162,10 @@ void Attiny84aHal::LedOff() {
 // Oregon THGN132N split (FUNC-OREGON-001): OregonV3 emits one delay per
 // on-air run, waited per level; values are the on-air target minus call and
 // GPIO overhead at 1 MHz, bench calibrated
-#define OREGON_HALF_HIGH_US 342
-#define OREGON_HALF_LOW_US 526
-#define OREGON_FULL_HIGH_US 857
-#define OREGON_FULL_LOW_US 1035
+#define OREGON_HALF_HIGH_US 289
+#define OREGON_HALF_LOW_US 459
+#define OREGON_FULL_HIGH_US 756
+#define OREGON_FULL_LOW_US 910
 
 void Attiny84aHal::RadioGoLow() {
   PORTB &= ~(1 << TX_RADIO_PIN);

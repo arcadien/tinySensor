@@ -213,11 +213,14 @@ void OregonV3::Send() {
 
   FinalizeMessage();
 
-  const uint8_t preamble[] = {PREAMBLE_BYTE1, PREAMBLE_BYTE2, PREAMBLE_BYTE3};
-  // runs merge across preamble, payload and postamble
-  SendBits(preamble, 3);
-  SendBits(message, MESSAGE_SIZE_IN_BYTES);
-  const uint8_t postamble[] = {POSTAMBLE_VALUE};
-  SendData(postamble, 1);
+  // one contiguous buffer: no extra call overhead inside a pulse
+  uint8_t frame[3 + MESSAGE_SIZE_IN_BYTES + 1] = {
+      PREAMBLE_BYTE1, PREAMBLE_BYTE2, PREAMBLE_BYTE3};
+  memcpy(frame + 3, message, MESSAGE_SIZE_IN_BYTES);
+  frame[3 + MESSAGE_SIZE_IN_BYTES] = POSTAMBLE_VALUE;
+  SendBits(frame, sizeof frame);
+  // flush the last run through Half() so it gets the same overhead as others
+  Half(!_runHigh);
+  _runLength = 0;
   _hal->RadioGoLow();
 }
