@@ -19,3 +19,7 @@ Context: the receiver becomes a standalone display set next to the mushroom, in 
   - DTR present: auto-reset for flashing through the Pro Mini's on-board 100 nF.
   - 3V3 pin = CH340G V3 pin, no regulator on the board (checked): decoupling only, a few mA. It cannot power the receiver: power it from its own battery or through the 5V pin and a 3.3 V regulator.
   - To check: TX logic level (idle high: measure TX–GND; ~5 V means the CH340G runs at 5 V, so no direct link to a 3.3 V Pro Mini RX without a divider).
+- **ATmega328P + CH340G board at hand** (measured 2026-12-06): 18.30 × 43.85 × 5.70 mm, micro-USB sticking out 1.5 mm: Arduino Nano footprint (18 × 45). One board for flashing and RFLink lines over USB, no external adapter, no level shifting. On 2 × AAA:
+  - 16 MHz is out of spec at 3 V (328P needs ~3.8 V at 16 MHz): prescale the clock (CKDIV8 fuse or `clock_prescale_set`) to 4–8 MHz, still plenty for 488 µs Oregon half-bits.
+  - Standing drains to remove: power LED (1–3 mA, desolder), 5 V regulator quiescent current (~5 mA on an AMS1117: feed the 5V pin directly), CH340G if it sits on the board 5 V rail (a few mA without USB: measure, isolate).
+  - To check: crystal frequency (marking on the can), CH340G supply (continuity CH340G pin 16 ↔ board 5V), board model / silkscreen.
