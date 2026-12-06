@@ -22,4 +22,4 @@ Context: the receiver becomes a standalone display set next to the mushroom, in 
 - **ATmega328P + CH340G board at hand** (measured 2026-12-06): 18.30 × 43.85 × 5.70 mm, micro-USB sticking out 1.5 mm: Arduino Nano footprint (18 × 45). One board for flashing and RFLink lines over USB, no external adapter, no level shifting. On 2 × AAA:
   - 16 MHz is out of spec at 3 V (328P needs ~3.8 V at 16 MHz): prescale the clock (CKDIV8 fuse or `clock_prescale_set`) to 4–8 MHz, still plenty for 488 µs Oregon half-bits.
   - Standing drains to remove: power LED (1–3 mA, desolder), 5 V regulator quiescent current (~5 mA on an AMS1117: feed the 5V pin directly), CH340G if it sits on the board 5 V rail (a few mA without USB: measure, isolate).
-  - To check: crystal frequency (marking on the can), CH340G supply (continuity CH340G pin 16 ↔ board 5V), board model / silkscreen.
+  - **Ruled out for battery use**: CH340G VCC tied to the board 5V and Vin rails through a via (checked 2026-12-06), too small to isolate. These boards stay for permanently USB-powered links; the battery receiver needs a Pro Mini 3.3 V (or a bare 328P) and an external adapter for flashing.
