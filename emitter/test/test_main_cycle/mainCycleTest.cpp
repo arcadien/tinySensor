@@ -40,6 +40,20 @@
 #include <Measurements.h>
 #include <x10rf.h>
 
+#if defined(USE_BMP280) || defined(USE_BME280)
+/*
+ * FUNC-SENSOR-004. Production side must provide (not created here), in the
+ * native branch of include/BMx280.h:
+ *   - `bool Begin()`: true when the chip identifies itself (0x58 / 0x60)
+ *   - a test hook `static int NativeFailuresBeforeId` (default 0): number of
+ *     Begin() calls returning false before one returns true, each failing
+ *     call decrementing it; a negative value means Begin() never succeeds
+ *     (sensor unplugged).
+ */
+#include <BMx280.h>
+#define BMX280_FITTED
+#endif
+
 // An environment frame needs a protocol and a temperature. On native builds
 // only the BMx280 stub yields one: the Ds18b20 stub reads 0 (= read error).
 #if (defined(USE_OREGON) || defined(USE_LACROSSE)) && \
@@ -91,6 +105,8 @@ class CycleSpyHal : public TestHal_ {
  public:
   int hibernateCalls = 0;
   uint16_t hibernateSeconds = 0xFFFF;
+  int hibernateMsCalls = 0;
+  uint32_t hibernateMs = 0xFFFFFFFF;
 
   CycleSpyHal() { SetNominalReadings(*this); }
 
@@ -114,6 +130,13 @@ class CycleSpyHal : public TestHal_ {
   void Hibernate(uint16_t seconds) override {
     hibernateCalls++;
     hibernateSeconds = seconds;
+    Orders.push_back(HIBERNATE);
+  }
+  // CONF-BUILD-017. Production side must add to Hal (and implement in
+  // TestHal_ and Attiny84aHal): `virtual void HibernateMs(uint32_t ms) = 0;`
+  void HibernateMs(uint32_t ms) override {
+    hibernateMsCalls++;
+    hibernateMs = ms;
     Orders.push_back(HIBERNATE);
   }
 };
@@ -259,7 +282,6 @@ static int Count(const std::vector<unsigned char> &orders, unsigned char c) {
 }
 
 // @req TECH-MAIN-001
-// @req CONF-BUILD-006 (hibernates SLEEP_TIME_IN_SECONDS)
 // @req PLAT-POWER-002 (sensor power on first, off before hibernate)
 void Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last() {
   // Given
@@ -276,9 +298,29 @@ void Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last() {
   TEST_ASSERT_EQUAL_CHAR(HIBERNATE, orders.back());
   TEST_ASSERT_EQUAL_INT(1, Count(orders, POWER_ON));
   TEST_ASSERT_EQUAL_INT(1, Count(orders, POWER_OFF));
+  TEST_ASSERT_EQUAL_INT(1, Count(orders, HIBERNATE));
+  TEST_ASSERT_FALSE(spy.SensorIsPowered);
+}
+
+// @req CONF-BUILD-017 (SLEEP_TIME_MS set: HibernateMs, not Hibernate)
+// @req CONF-BUILD-006 (otherwise Hibernate(SLEEP_TIME_IN_SECONDS))
+void Expect_cycle_sleeps_SLEEP_TIME_MS_when_set_else_SLEEP_TIME_IN_SECONDS() {
+  // Given
+  CycleSpyHal spy;
+
+  // When
+  runCycle(&spy);
+
+  // Then
+#if defined(SLEEP_TIME_MS)
+  TEST_ASSERT_EQUAL_INT(0, spy.hibernateCalls);
+  TEST_ASSERT_EQUAL_INT(1, spy.hibernateMsCalls);
+  TEST_ASSERT_EQUAL_UINT32(SLEEP_TIME_MS, spy.hibernateMs);
+#else
+  TEST_ASSERT_EQUAL_INT(0, spy.hibernateMsCalls);
   TEST_ASSERT_EQUAL_INT(1, spy.hibernateCalls);
   TEST_ASSERT_EQUAL_UINT16(SLEEP_TIME_IN_SECONDS, spy.hibernateSeconds);
-  TEST_ASSERT_FALSE(spy.SensorIsPowered);
+#endif
 }
 
 // @req TECH-HAL-006
@@ -309,6 +351,8 @@ void Expect_cycle_drives_io_through_the_injected_hal_only() {
   TEST_ASSERT_EQUAL_size_t(0, TestHal.Orders.size());
 }
 
+#if !defined(SLEEP_TIME_MS)
+// TestHal_::HibernateMs really sleeps SLEEP_TIME_MS: run in the other envs.
 // @req TECH-MAIN-001
 void Expect_cycle_on_TestHal_records_orders_on_TestHal() {
   // Given
@@ -323,6 +367,7 @@ void Expect_cycle_on_TestHal_records_orders_on_TestHal() {
   TEST_ASSERT_FALSE(TestHal.SensorIsPowered);
   TEST_ASSERT_FALSE(TestHal.IsLedOn);
 }
+#endif
 
 // @req TECH-MAIN-001
 // @req CONF-BUILD-001 (native_cycle_x10: no protocol, no environment frame)
@@ -445,16 +490,128 @@ void Expect_low_battery_cycle_sends_only_the_environment_frame_with_its_flag() {
 #endif
 }
 
-void setUp() {}
+#if defined(BMX280_FITTED)
+// Delay30ms calls between sensor power-on and the first transmission (or the
+// power-off when nothing is sent): the BMx280 identification waits.
+static int WaitsBeforeFirstFrame(const std::vector<unsigned char> &orders) {
+  auto on = std::find(orders.begin(), orders.end(), POWER_ON);
+  auto end = std::find(on, orders.end(), LED_ON);
+  if (end == orders.end()) {
+    end = std::find(on, orders.end(), POWER_OFF);
+  }
+  return (int)std::count(on, end, DELAY_30MS);
+}
+
+// Failing Begin() calls before identification, each followed by a 30 ms wait:
+// attempts at 0, 30, 60, 90 ms all fall within the 120 ms bound.
+static const int MAX_FAILURES_WITHIN_100MS = 3;
+// 120 ms of Delay30ms (FUNC-SENSOR-004 bound).
+static const int MAX_IDENTIFICATION_WAITS = 4;
+
+// @req FUNC-SENSOR-004
+void Expect_sensor_identified_on_first_attempt_sends_the_environment_frame() {
+  // Given
+  BMx280::NativeFailuresBeforeId = 0;
+  CycleSpyHal spy;
+  std::vector<unsigned char> expected = ReferenceCycleOrders();
+
+  // When
+  runCycle(&spy);
+
+  // Then: same cycle as before FUNC-SENSOR-004, offset value included
+  TEST_ASSERT_EQUAL_size_t(expected.size(), spy.Orders.size());
+  TEST_ASSERT_EQUAL_CHAR_ARRAY(expected.data(), spy.Orders.data(),
+                               expected.size());
+}
+
+// @req FUNC-SENSOR-004
+void Expect_sensor_identified_after_retries_within_100ms_sends_the_frame() {
+  // Given
+  BMx280::NativeFailuresBeforeId = MAX_FAILURES_WITHIN_100MS;
+  CycleSpyHal spy;
+  std::vector<unsigned char> frame = EnvironmentFrameOrders();
+
+  // When
+  runCycle(&spy);
+
+  // Then
+  TEST_ASSERT_EQUAL_INT_MESSAGE(0, BMx280::NativeFailuresBeforeId,
+                                "Begin() not retried until identified");
+  TEST_ASSERT_TRUE_MESSAGE(
+      WaitsBeforeFirstFrame(spy.Orders) >= MAX_FAILURES_WITHIN_100MS,
+      "No 30 ms wait between attempts");
+  TEST_ASSERT_TRUE_MESSAGE(
+      WaitsBeforeFirstFrame(spy.Orders) <= MAX_IDENTIFICATION_WAITS + 1,
+      "Waited more than 120 ms (plus the settle delay)");
+  TEST_ASSERT_EQUAL_INT(ExpectedFrameCount(), CountTransmissions(spy.Orders));
+#if defined(EXPECT_ENVIRONMENT_FRAME)
+  TEST_ASSERT_TRUE_MESSAGE(
+      std::search(spy.Orders.begin(), spy.Orders.end(), frame.begin(),
+                  frame.end()) != spy.Orders.end(),
+      "No environment frame with the offset value");
+#endif
+}
+
+// @req FUNC-SENSOR-004
+// @req CONF-BUILD-016 (the offset never turns a missing reading into a value)
+void Expect_sensor_never_identified_sends_no_environment_frame_but_x10() {
+  // Given
+  BMx280::NativeFailuresBeforeId = -1;
+  CycleSpyHal spy;
+  CycleSpyHal ref;
+  std::vector<unsigned char> battery;
+  x10rf x10(&ref, 2);
+  uint16_t vccMv = ref.ComputeVccMv(INTERNAL_1v1);
+#if defined(BATTERY_IS_VCC)
+  uint16_t batteryMv = vccMv;
+#else
+  uint16_t batteryMv =
+      ref.ConvertAnalogValueToMv(ref.GetRawBattery(), vccMv) * BATTERY_DIVIDER;
+#endif
+  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, 0x00,
+               ConversionTools::dec16ToHex(batteryMv));
+  battery = ref.Orders;
+
+  // When
+  runCycle(&spy);
+
+  // Then
+  int waits = WaitsBeforeFirstFrame(spy.Orders);
+  TEST_ASSERT_TRUE_MESSAGE(waits >= 1, "Begin() not retried");
+  TEST_ASSERT_TRUE_MESSAGE(waits <= MAX_IDENTIFICATION_WAITS,
+                           "Retries exceed 120 ms");
+  int environmentFrames = 0;
+#if defined(EXPECT_ENVIRONMENT_FRAME)
+  environmentFrames = ENVIRONMENT_FRAMES;
+#endif
+  TEST_ASSERT_EQUAL_INT(ExpectedFrameCount() - environmentFrames,
+                        CountTransmissions(spy.Orders));
+  TEST_ASSERT_TRUE_MESSAGE(
+      std::search(spy.Orders.begin(), spy.Orders.end(), battery.begin(),
+                  battery.end()) != spy.Orders.end(),
+      "No X10 battery frame");
+  TEST_ASSERT_EQUAL_CHAR(HIBERNATE, spy.Orders.back());
+}
+#endif
+
+void setUp() {
+#if defined(BMX280_FITTED)
+  BMx280::NativeFailuresBeforeId = 0;  // stub identifies itself by default
+#endif
+}
 void tearDown() {}
 
 int main(int, char **) {
   UNITY_BEGIN();
   RUN_TEST(
       Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last);
+  RUN_TEST(
+      Expect_cycle_sleeps_SLEEP_TIME_MS_when_set_else_SLEEP_TIME_IN_SECONDS);
   RUN_TEST(Expect_cycle_initialises_hal_once_before_any_other_hal_call);
   RUN_TEST(Expect_cycle_drives_io_through_the_injected_hal_only);
+#if !defined(SLEEP_TIME_MS)
   RUN_TEST(Expect_cycle_on_TestHal_records_orders_on_TestHal);
+#endif
   RUN_TEST(Expect_cycle_sends_one_frame_per_enabled_output_of_the_variant);
   RUN_TEST(Expect_cycle_hal_sequence_unchanged_from_former_main_loop);
 #if defined(EXPECT_ENVIRONMENT_FRAME)
@@ -463,6 +620,12 @@ int main(int, char **) {
   RUN_TEST(Expect_i2c_derived_when_an_i2c_sensor_is_selected);
   RUN_TEST(
       Expect_low_battery_cycle_sends_only_the_environment_frame_with_its_flag);
+#if defined(BMX280_FITTED)
+  RUN_TEST(
+      Expect_sensor_identified_on_first_attempt_sends_the_environment_frame);
+  RUN_TEST(Expect_sensor_identified_after_retries_within_100ms_sends_the_frame);
+  RUN_TEST(Expect_sensor_never_identified_sends_no_environment_frame_but_x10);
+#endif
   return UNITY_END();
 }
 

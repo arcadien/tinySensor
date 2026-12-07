@@ -1,6 +1,6 @@
 # Architecture
 
-_Last updated: 2026-11-28 — [CONF-BUILD-016](../requirements/configuration.md#conf-build-016) (per-board temperature offset)_
+_Last updated: 2026-12-02 — [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004) (THGR228N frame ends after the CRC) and [CONF-BUILD-017](../requirements/configuration.md#conf-build-017) (`SLEEP_TIME_MS`, `Hal::HibernateMs`)_
 
 Emitter firmware paths (`src/`, `include/`, `test/`, `platformio.ini`) are relative to `emitter/`; `lib/` is at the repository root, shared with `tinyDecoders/`.
 
@@ -37,13 +37,13 @@ graph TD
 
 | Component | Responsibility | Requirement(s) |
 |-----------|----------------|----------------|
-| `Hal` | Pure-virtual interface isolating all hardware I/O | — |
+| `Hal` | Pure-virtual interface isolating all hardware I/O; two sleeps: `Hibernate(uint16_t seconds)` and `HibernateMs(uint32_t ms)` | [CONF-BUILD-006](../requirements/configuration.md#conf-build-006), [CONF-BUILD-017](../requirements/configuration.md#conf-build-017) |
 | `Attiny84aHal` | ATtiny84a production implementation of Hal | — |
 | `TestHal_` | Host-native stub; records HAL calls as char tokens in `Orders` vector | — |
-| `OregonV3` | Encodes temperature/humidity/pressure into Oregon Scientific v2.1 frames (bit doubling, despite the class name) in the layout RFLink `Plugin_048.c` decodes: sync nibble in byte 0, IDs `EA4C`/`1A2D`/`5A5D`, rolling code byte 3, flags nibble 8, pressure byte 8 = hPa − 795 | — |
+| `OregonV3` | Encodes temperature/humidity/pressure into Oregon Scientific v2.1 frames (bit doubling, despite the class name) in the layout RFLink `Plugin_048.c` decodes: sync nibble in byte 0, IDs `EA4C`/`1A2D`/`5A5D`, rolling code byte 3, flags nibble 8, pressure byte 8 = hPa − 795, CRC-8 byte 9 on `1A2D` frames | — |
 | `LacrosseWS7000` | Encodes temperature/humidity/pressure/luminosity into Lacrosse WS7000 frames | — |
 | `x10rf` | Encodes meter readings into X10 RF frames (battery voltage, analog sensors); routes all timing through Hal X10 delay methods | [FUNC-X10-005](../requirements/functional.md#func-x10-005), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
-| `BMx280` | Abstracts BMP280/BME280 I2C sensor behind a common interface; no `Hal*`, hardware access delegated to SparkFun BME280 over TinyI2C; file-scope object in `main.cpp` | [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
+| `BMx280` | Abstracts BMP280/BME280 I2C sensor behind a common interface; no `Hal*`, hardware access delegated to SparkFun BME280 over TinyI2C; file-scope object in `main.cpp`; `Begin()` returns true only when the chip ID reads 0x58 (BMP280) or 0x60 (BME280) | [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001), [FUNC-SENSOR-004](../requirements/functional.md#func-sensor-004), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
 | `Ds18b20` | Wrapper class encapsulating DS18B20 1-Wire access; accepts `Hal*` at construction; exposes `Begin()`, `Convert()`, `Read()`; uses `hal->Delay1s()` between convert and read on AVR; stubs on non-AVR | [TECH-SENSOR-001](../requirements/technical.md#tech-sensor-001) |
 | `SoftSerial` | Software UART for debug logging (optional, `USE_SERIAL_LOG`) | — |
 | `ds18b20` | 1-Wire driver library on PA3; called only through `Ds18b20` wrapper | [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) |
@@ -70,16 +70,29 @@ graph TD
 
 Protocol encoders and sensor wrappers that use the HAL receive `Hal*` at construction; a wrapper whose bus access is delegated to a third-party driver (`BMx280`) receives none. None accesses AVR registers directly, except register addresses passed to a third-party bus driver (`Ds18b20`).
 
+## Oregon on-air timing
+
+`Delay512Us()` / `Delay1024Us()` are used only by `OregonV3` and stand for the Oregon half-bit and full bit ([FUNC-OREGON-001](../requirements/functional.md#func-oregon-001)). The RAR502 base station needs the THGN132N high/low split and has tight per-pulse windows: every on-air pulse must come from one delay. `OregonV3::Send` copies preamble, payload and postamble into one contiguous frame buffer (THGR228N `1A2D`: two `0xFF` + `message[0..9]`, no byte 10, no postamble, 96 bits; `EA4C`/`5A5D`: three `0xFF` + 11 bytes + `0x00`, 120 bits; [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004)) (no extra call overhead inside a pulse) and emits **runs**: it walks the Manchester half-bit stream (zero bit = halves H, L, L, H; one bit = L, H, H, L), merges equal adjacent halves (also across bit boundaries), and for each run calls `RadioGoHigh()` / `RadioGoLow()` once, then exactly one delay: `Delay512Us()` for a 1-half run, `Delay1024Us()` for a 2-half run. Example tokens: two zero bits give H D L P H P L P H D. The last run is flushed through the same per-half path as the others, so it carries the same overhead. Bits are read with a variable shift (`BITREAD(byte, bit)`): its per-bit cost (~4 µs more each bit at 1 MHz) is part of the timing the RAR502 accepts, and a constant-time shift (`b >>= 1`) was rejected on the bench, cause unknown — keep it. `Attiny84aHal::RadioGoHigh/Low` record the level; `Delay512Us()` / `Delay1024Us()` wait one of four bench-calibrated durations per (level, length) — the target of FUNC-OREGON-001 measured at the radio module data pin, minus the call and GPIO-write overhead at 1 MHz, only valid at F_CPU = 1 MHz ([PLAT-POWER-005](../requirements/platform.md#plat-power-005)). Lacrosse and X10 never call these two delays, so they are unaffected. `Hal` and `TestHal_` do not change. Bench history: [docs/feedback.md](feedback.md).
+
 ## Main loop structure
 
 `src/main.cpp` only orchestrates; protocol and sensor details live in the encoders and wrappers. One cycle is `void runCycle(Hal* hal)` ([TECH-MAIN-001](../requirements/technical.md#tech-main-001), declared in `include/main.h`); `runCycle` starts with `hal->Init()` ([TECH-HAL-006](../requirements/technical.md#tech-hal-006)), `main()` only loops on `runCycle(&hal)`, and is compiled out under `UNIT_TEST` so native test binaries can link `src/`.
 
 1. `hal->PowerOnSensors()`.
-2. `ReadEnvironment()` fills a `Measurements` from the fitted sensors (`BMx280`, `Ds18b20`). A field is flagged present only if its sensor is fitted and read correctly (DS18B20: `0` means read error). A present temperature then gets `TEMPERATURE_OFFSET` added (default 0, [CONF-BUILD-016](../requirements/configuration.md#conf-build-016)), so both encoders round and clamp the corrected value; an absent one stays absent.
+2. `ReadEnvironment()` fills a `Measurements` from the fitted sensors (`BMx280`, `Ds18b20`). A field is flagged present only if its sensor is fitted and read correctly (DS18B20: `0` means read error; BMx280: `Begin()` is retried with `hal->Delay30ms()` between attempts until it identifies the chip, for at most 120 ms after `PowerOnSensors()`, else none of its fields is present, [FUNC-SENSOR-004](../requirements/functional.md#func-sensor-004)). The wait goes through the injected `Hal`, so `BMx280` still receives no `Hal*`. A present temperature then gets `TEMPERATURE_OFFSET` added (default 0, [CONF-BUILD-016](../requirements/configuration.md#conf-build-016)), so both encoders round and clamp the corrected value; an absent one stays absent.
 3. Battery and analog X10 meters (`BATTERY_VOLTAGE_X10_ID`, `ANALOG1_X10_ID`), suppressed when the battery is low. VCC is computed once when either is enabled.
 4. Luminosity (`USE_BH1750`, battery not low): `LightSensor::Read()`, then a dedicated Lacrosse encoder sends a type-5 frame `LIGHT_FRAME_REPEAT` (2) times.
-5. Environment frame (`USE_OREGON` / `USE_LACROSSE`): `ApplyMeasurements()` loads the present fields into the encoder and returns whether to send (only when a temperature is present). Oregon also gets the battery-low flag. The frame is sent twice, with the radio low between the two copies for at least one frame length: 246 ms for Oregon, 98 ms for Lacrosse ([FUNC-MAIN-001](../requirements/functional.md#func-main-001)).
-6. `hal->PowerOffSensors()`, `hal->Hibernate(SLEEP_TIME_IN_SECONDS)`.
+5. Environment frame (`USE_OREGON` / `USE_LACROSSE`): `ApplyMeasurements()` loads the present fields into the encoder and returns whether to send (only when a temperature is present). Oregon also gets the battery-low flag. The frame is sent twice, with the radio low between the two copies for at least one frame length: 246 ms for Oregon (THN132N / BTHR918, 120 bits; a THGR228N frame is 96 bits, ~197 ms), 98 ms for Lacrosse ([FUNC-MAIN-001](../requirements/functional.md#func-main-001)). The 270 ms gap covers the longest Oregon frame, so it is kept unchanged.
+6. `hal->PowerOffSensors()`, then `hal->HibernateMs(SLEEP_TIME_MS)` when `SLEEP_TIME_MS` is defined ([CONF-BUILD-017](../requirements/configuration.md#conf-build-017)), else `hal->Hibernate(SLEEP_TIME_IN_SECONDS)`.
+
+### Watchdog sleep
+
+The watchdog runs in interrupt mode only (WDE = 0), set to 8 s by the `Attiny84aHal` constructor; `WATCHDOG_vect` calls `wdt_reset()` and re-arms WDIE. It is never stopped, so it free-runs across cycles.
+
+- **`Hibernate(s)`** ([PLAT-POWER-001](../requirements/platform.md#plat-power-001)): unchanged, counts `s / 8` (min 1) 8 s interrupts. The first interrupt comes one 8 s period after the previous one, so the active time is absorbed in it: period = N whole watchdog periods while the active time is under one period.
+- **`HibernateMs(ms)`** ([CONF-BUILD-017](../requirements/configuration.md#conf-build-017)): greedy decomposition of `ms` over the datasheet nominal timeouts 8000, 4000, 2000, 1000, 500, 250, 125, 64, 32, 16 ms; a remainder under 16 ms is dropped, and a value under 16 ms sleeps nothing. The 8000 ms steps are counted on the free-running 8 s watchdog exactly as `Hibernate` does (no reconfiguration, active time absorbed). Each shorter step then reconfigures the prescaler with the timed sequence (`cli`, `wdt_reset`, `WDCE|WDE`, then `WDIE|WDPn` within 4 cycles, `sei`) and sleeps one interrupt. If any shorter step ran, the 8 s prescaler is restored the same way, with `wdt_reset()`, before returning, so the next cycle's first 8 s period starts at wake. Consequence: period = N × T8 + Σ short steps, independent of the active time while it stays under T8 and N ≥ 1; with N = 0 the active time adds to the period. T8 and the short timeouts run at the board's watchdog rate, which the bench calibration of `SLEEP_TIME_MS` absorbs. Each step is a power-down sleep with the same peripheral and pin handling ([PLAT-POWER-003](../requirements/platform.md#plat-power-003)) and BOD disable as `Hibernate`. Example: 40250 → five 8 s interrupts, then one 250 ms step, then back to 8 s.
+- The greedy decomposition is pure arithmetic: keep it host-testable (no register access), the register sequence stays in `Attiny84aHal`.
+- `TestHal_::HibernateMs` sleeps `ms` on the host; `SLEEP_TIME_IN_SECONDS` / `Hibernate` stay for every environment that does not set `SLEEP_TIME_MS`, so no existing period changes.
 
 Design choices:
 
@@ -97,7 +110,7 @@ Design choices:
   | `native_cycle_x10` | No environment protocol | base + `ANALOG1_X10_ID` |
   | `native_cycle_oregon_divider` | Oregon, battery divider, no pressure | base + `USE_OREGON`, `USE_BME280`, `OREGON_NO_PRESSURE`, `BATTERY_DIVIDER=2` |
 
-  Protocol envs also set a sensor flag: the native `BMx280` stub returns 0, which still counts as a present temperature, so an environment frame is emitted.
+  Protocol envs also set a sensor flag: the native `BMx280` stub identifies itself and returns 0, which still counts as a present temperature, so an environment frame is emitted.
 - **Targets without a radio protocol** (`S_05`, `devmodule`) still read their environment sensor but only transmit X10 meters: this is intended (test modules).
 - Equivalence with the former `main.cpp` is checked by `test_environment`, which compares the HAL orders produced through `ApplyMeasurements()` with direct encoder calls.
 
@@ -181,10 +194,10 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 
 | Requirement | Component(s) | Notes |
 |-------------|-------------|-------|
-| [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) | `OregonV3` | Zero bit HAL call sequence (H-D512-L-D1024-H-D512) |
-| [FUNC-OREGON-002](../requirements/functional.md#func-oregon-002) | `OregonV3` | One bit HAL call sequence (L-D512-H-D1024-L-D512) |
+| [FUNC-OREGON-001](../requirements/functional.md#func-oregon-001) | `OregonV3`, `Attiny84aHal` | `OregonV3` emits merged Manchester runs, one `RadioGo*` call and one delay per run (D = 1 half, P = 2 halves); `Attiny84aHal` delays calibrated per level at the radio module data pin for the THGN132N split (high 401 / 899, low 566 / 1052 µs ± 10 µs; pairs 976 / 1952 µs ± 2 %; every pulse within the per-pulse bounds) (see *Oregon on-air timing*) |
+| [FUNC-OREGON-002](../requirements/functional.md#func-oregon-002) | `OregonV3`, `Attiny84aHal` | One bit = halves L, H, H, L, emitted as merged runs like FUNC-OREGON-001, same durations |
 | [FUNC-OREGON-003](../requirements/functional.md#func-oregon-003) | `OregonV3` | Byte serialisation: LSB nibble before MSB nibble |
-| [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004) | `OregonV3` | Frame structure: 3-byte preamble + payload + 1-byte postamble |
+| [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004) | `OregonV3` | `Send()`: `1A2D` = 2-byte `0xFF` preamble + `message[0..9]`, ends after the CRC (last run flushed via `Half()`); `EA4C`/`5A5D` = 3-byte preamble + 11-byte payload + 1-byte `0x00` postamble |
 | [FUNC-OREGON-005](../requirements/functional.md#func-oregon-005) | `OregonV3` | Positive temperature rounded to the nearest tenth, clamped to 99.9 °C, then split: tenths byte 4 high, units byte 5 low, tens byte 5 high (nibbles 9–11) |
 | [FUNC-OREGON-006](../requirements/functional.md#func-oregon-006) | `OregonV3` | Negative temperature sign flag is bit 3 of byte 6 (nibble 12) |
 | [FUNC-OREGON-007](../requirements/functional.md#func-oregon-007) | `OregonV3` | Humidity rounded to whole %, clamped to 0–99 %; units byte 6 high, tens byte 7 low (nibbles 13–14) |
@@ -195,7 +208,9 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [FUNC-OREGON-012](../requirements/functional.md#func-oregon-012) | `OregonV3` | Device ID with sync nibble (`EA4C`/`1A2D`/`5A5D`) selected by FinalizeMessage() from messageStatus; checksum at nibbles 13, 16 or 20 |
 | [FUNC-OREGON-013](../requirements/functional.md#func-oregon-013) | `OregonV3` | messageStatus bit-field (bit0=temp, bit1=humi, bit2=press) |
 | [FUNC-OREGON-014](../requirements/functional.md#func-oregon-014) | `OregonV3` | Full frame matches the Oregon v2.1 reference payloads decoded by RFLink |
-| [FUNC-OREGON-015](../requirements/functional.md#func-oregon-015) | `OregonV3` | Reused instance: setters replace their field (sign bit, channel nibble), checksum rewritten |
+| [FUNC-OREGON-015](../requirements/functional.md#func-oregon-015) | `OregonV3` | Reused instance: setters replace their field (sign bit, channel nibble), checksum and CRC rewritten |
+| [FUNC-OREGON-016](../requirements/functional.md#func-oregon-016) | `OregonV3` | FinalizeMessage() writes the CRC-8 (poly 0x07, init 0x42, bits shifted in, 8 zero bits) of nibbles 1–5 and 8–15 into byte 9 for `1A2D` only; byte 10 = 0x00 in `message[]` and not sent ([FUNC-OREGON-004](../requirements/functional.md#func-oregon-004)); `EA4C`/`5A5D` unchanged |
+| [FUNC-OREGON-017](../requirements/functional.md#func-oregon-017) | `OregonV3` / `Attiny84aHal` | System-level: frame content (FUNC-OREGON-016) and on-air timing (FUNC-OREGON-001/002) together; checked on a RAR502 base station (bench) |
 | [FUNC-LACROSSE-001](../requirements/functional.md#func-lacrosse-001) | `LacrosseWS7000` | Preamble is exactly 10 consecutive zero bits, then a one start bit |
 | [FUNC-LACROSSE-002](../requirements/functional.md#func-lacrosse-002) | `LacrosseWS7000` | Sensor-type nibble encoding: 0=temp, 1=T+H, 4=T+H+P, 5=lux, F=unknown |
 | [FUNC-LACROSSE-003](../requirements/functional.md#func-lacrosse-003) | `LacrosseWS7000` | Address (0–7) in bits 0–2; negative temperature sign in bit 3 of second nibble |
@@ -230,18 +245,20 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [FUNC-BATTERY-002](../requirements/functional.md#func-battery-002) | `Hal` / `main.cpp` / `include/config.h` | batteryVoltageInMv = vccMv (BATTERY_IS_VCC) or ConvertAnalogValueToMv(GetRawBattery(), vccMv) × BATTERY_DIVIDER (default 1) |
 | [FUNC-BATTERY-003](../requirements/functional.md#func-battery-003) | `main.cpp` | lowBattery flag gates Oregon SetBatteryLow and suppresses all RFXmeter and luminosity transmissions |
 | [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) | `BMx280` | Wraps BMP280/BME280 at I2C 0x76; Begin/GetTemperature/GetPressure/GetHumidity/Shutdown interface |
+| [FUNC-SENSOR-004](../requirements/functional.md#func-sensor-004) | `BMx280` / `main.cpp` | `Begin()` true only on chip ID 0x58/0x60; ReadEnvironment retries it with hal->Delay30ms() for at most 120 ms after PowerOnSensors, else no BMx280 field present (no environment frame when it gives the temperature) |
 | [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) | `Ds18b20` | Draft. ds18b20convert + ds18b20read on PA3; raw / 16 = temperature in °C; accessed only through Ds18b20 wrapper |
 | [TECH-SENSOR-001](../requirements/technical.md#tech-sensor-001) | `Ds18b20` | Draft. DS18B20 access encapsulated in Ds18b20 wrapper; main.cpp must not reference PORTA/DDRA/PINA or ds18b20 library functions directly; PA3 to be released (input, no pull-up, not driven) after `Read()`, not implemented |
 | [TECH-SENSOR-002](../requirements/technical.md#tech-sensor-002) | `BMx280` | Deprecated, kept as design note: `Begin`, `GetTemperature` (°C), `GetPressure` (Pa), `GetHumidity` (%), `Shutdown`; SparkFun BME280 library at 0x76 on AVR, stubs returning 0 on native; no `Hal*` |
 | [FUNC-SENSOR-003](../requirements/functional.md#func-sensor-003) | `LightSensor` / `LacrosseWS7000` | While the battery is not low: BH1750 at I2C 0x23 ONE_TIME_HIGH_RES_MODE, 150 ms wait, lux reported as two Lacrosse type-5 frames |
 | [FUNC-ANALOG-001](../requirements/functional.md#func-analog-001) | `Hal` / `main.cpp` | GetRawAnalogSensor() reads PA0; ConvertAnalogValueToMv converts to mV using vccMv from [FUNC-BATTERY-001](../requirements/functional.md#func-battery-001) |
-| [FUNC-MAIN-001](../requirements/functional.md#func-main-001) | `main.cpp` | Environment frame sent twice per cycle; radio low between the copies for at least one frame length (Oregon ≥ 246 ms, Lacrosse ≥ 98 ms); X10 and luminosity frames unchanged |
+| [FUNC-MAIN-001](../requirements/functional.md#func-main-001) | `main.cpp` | Environment frame sent twice per cycle; radio low between the copies for at least one frame length (Oregon ≥ 246 ms, the longest Oregon frame; THGR228N ~197 ms; Lacrosse ≥ 98 ms); X10 and luminosity frames unchanged |
 | [CONF-BUILD-001](../requirements/configuration.md#conf-build-001) | `EnvironmentEncoder.h` / `main.cpp` / `platformio.ini` | At most one of USE_OREGON / USE_LACROSSE; neither → no EnvironmentEncoder (HAS_ENVIRONMENT_ENCODER unset), no environment frame; both → #error |
 | [CONF-BUILD-002](../requirements/configuration.md#conf-build-002) | `main.cpp` / `include/config.h` | USE_BMP280/BME280 → BMx280 (BME280 adds humidity/pressure, wins if both); USE_DS18B20 → Ds18b20, overrides BMx280 temperature when combined; no temperature sensor → no environment frame; USE_BH1750 independent of temperature sensor and protocol; USE_I2C auto-derived |
 | [CONF-BUILD-003](../requirements/configuration.md#conf-build-003) | `EnvironmentEncoder.h` / `platformio.ini` | OREGON_CHANNEL (1–3) and OREGON_RCODE (0x00–0xFF) applied to OregonV3 by ConfigureEncoder() |
 | [CONF-BUILD-004](../requirements/configuration.md#conf-build-004) | `config.h` / `EnvironmentEncoder.h` / `main.cpp` / `platformio.ini` | LACROSSE_ID applied to the Lacrosse environment encoder and to the luminosity encoder; USE_LACROSSE or USE_BH1750 without LACROSSE_ID → #error |
 | [CONF-BUILD-005](../requirements/configuration.md#conf-build-005) | `Hal` / `platformio.ini` | INTERNAL_1v1 (mV) chip-calibrated constant consumed by Hal::ComputeVccMv() |
-| [CONF-BUILD-006](../requirements/configuration.md#conf-build-006) | `main.cpp` / `include/config.h` | SLEEP_TIME_IN_SECONDS passed to Hal::Hibernate(); default 32 s from config.h |
+| [CONF-BUILD-006](../requirements/configuration.md#conf-build-006) | `main.cpp` / `include/config.h` | SLEEP_TIME_IN_SECONDS passed to Hal::Hibernate() when SLEEP_TIME_MS is not set; default 32 s from config.h |
+| [CONF-BUILD-017](../requirements/configuration.md#conf-build-017) | `main.cpp` / `Hal` / `Attiny84aHal` / `TestHal_` | SLEEP_TIME_MS, when defined, passed to Hal::HibernateMs() instead of Hibernate(); greedy decomposition over nominal watchdog timeouts, 16 ms resolution (*Watchdog sleep*) |
 | [CONF-BUILD-007](../requirements/configuration.md#conf-build-007) | `main.cpp` / `include/config.h` | LOW_BATTERY_VOLTAGE compared against batteryVoltageInMv; default 2000 mV from config.h |
 | [CONF-BUILD-008](../requirements/configuration.md#conf-build-008) | `main.cpp` / `platformio.ini` | BATTERY_VOLTAGE_X10_ID passed as address to x10rf::RFXmeter() for battery reporting |
 | [CONF-BUILD-009](../requirements/configuration.md#conf-build-009) | `main.cpp` / `platformio.ini` | ANALOG1_X10_ID optionally enables PA0 analog transmission via x10rf::RFXmeter() |
@@ -249,13 +266,13 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [CONF-BUILD-011](../requirements/configuration.md#conf-build-011) | `platformio.ini` | USE_CHARGE_PUMP is an informational flag only; no firmware branch depends on it |
 | [CONF-BUILD-012](../requirements/configuration.md#conf-build-012) | `main.cpp` / `include/config.h` / `platformio.ini` | BATTERY_DIVIDER (default 1) scales the PA1 reading; ignored with BATTERY_IS_VCC |
 | [CONF-BUILD-013](../requirements/configuration.md#conf-build-013) | `main.cpp` / `EnvironmentEncoder.h` / `platformio.ini` | OREGON_NO_PRESSURE: ReadEnvironment stores no pressure, OregonV3 sends THGR228N; without USE_OREGON → #error |
-| [CONF-BUILD-014](../requirements/configuration.md#conf-build-014) | `platformio.ini` / `docs/environments.md` | `[env:mushroom]` in default_envs: Oregon ch 3 / 0x3C, BME280 without pressure, BATTERY_DIVIDER=2, TEMPERATURE_OFFSET=0.9, X10 meter 7, 3000 mV, 300 s |
+| [CONF-BUILD-014](../requirements/configuration.md#conf-build-014) | `platformio.ini` / `docs/environments.md` | `[env:mushroom]` in default_envs: Oregon ch 3 / 0x3C, BME280 without pressure, BATTERY_DIVIDER=2, TEMPERATURE_OFFSET=0.9, X10 meter 7, 3000 mV, 43.0 s period (bench-calibrated `SLEEP_TIME_MS`, [CONF-BUILD-017](../requirements/configuration.md#conf-build-017)) |
 | [CONF-BUILD-016](../requirements/configuration.md#conf-build-016) | `main.cpp` / `include/config.h` / `platformio.ini` | TEMPERATURE_OFFSET (°C, default 0) added in ReadEnvironment to a present temperature (BMx280 or DS18B20), before ApplyMeasurements; humidity, pressure, luminosity, X10 untouched |
 | [PLAT-POWER-001](../requirements/platform.md#plat-power-001) | `Attiny84aHal` | Hibernate loops SLEEP_MODE_PWR_DOWN for s / 8 WDT periods, rounded down; minimum 1 period; brownout detection off during each period |
 | [PLAT-POWER-002](../requirements/platform.md#plat-power-002) | `Attiny84aHal` / `main.cpp` | PA2 (SENSOR_VCC) driven high before first sensor read; driven low after last transmission |
 | [PLAT-POWER-003](../requirements/platform.md#plat-power-003) | `Attiny84aHal` | PRR bits for USI/Timer0/Timer1/ADC set in sleep(); PA2 and PB0 outputs held low, PA3–PA6 and PA0/PA1 inputs without pull-up, PB3 pulled up, PB2 pulled up unless `USE_SWITCHED_5V`, PA7/PB1 keep their last level; all restored on wake |
 | [PLAT-POWER-004](../requirements/platform.md#plat-power-004) | `main.cpp` | TRANSMIT_WITH_LED macro wraps every Send(): LedOn() before, LedOff() + Delay30ms() after |
-| [PLAT-POWER-005](../requirements/platform.md#plat-power-005) | `Attiny84aHal` / `platformio.ini` | ATtiny84a at F_CPU = 1 000 000 L; all HAL delay methods calibrated to this frequency |
+| [PLAT-POWER-005](../requirements/platform.md#plat-power-005) | `Attiny84aHal` / `platformio.ini` | ATtiny84a at F_CPU = 1 000 000 L; all HAL delay methods calibrated to this frequency, the Oregon ones net of call/GPIO overhead |
 | [PLAT-POWER-006](../requirements/platform.md#plat-power-006) | `Attiny84aHal` | `USE_SWITCHED_5V`: PORTB.2 cleared in constructor; PowerOnSensors() sets DDRB.2 (PB2 low, PNP on), PowerOffSensors() clears it (high impedance) |
 | [PLAT-POWER-007](../requirements/platform.md#plat-power-007) | board (`hardware/tinysensor`) | Board requirement, every board (v2.2: pull-ups to SENSOR_VCC, bench sheet `tests/bench/PLAT-POWER-007.md`); on v3.0: I2C pull-ups R3 (SCL, PA4) / R2 (SDA, PA6), sensor side of the R9/R10 330 Ω series resistors and 1-Wire pull-up R6 (PA3), 4.7 kΩ to SENSOR_VCC (PA2); buses unpowered while PA2 is low. Firmware side: no internal pull-up on these pins ([PLAT-POWER-008](../requirements/platform.md#plat-power-008)); PA3 released after the DS18B20 read ([TECH-SENSOR-001](../requirements/technical.md#tech-sensor-001), draft, not implemented) |
 | [PLAT-ISP-001](../requirements/platform.md#plat-isp-001) | board (`hardware/tinysensor`) | v3.0: R9 (SCL) / R10 (SDA) 330 Ω between the MCU pins (nets `SCK` / `MOSI`, ISP header J6) and the sensor connectors (nets `SCL` / `SDA`), pull-ups R3 / R2 on the sensor side |
