@@ -24,6 +24,8 @@ class BMx280 {
  public:
   // Test hook: failing Begin() calls left before one succeeds; < 0 = never.
   static inline int NativeFailuresBeforeId = 0;
+  // Test hook: temperature reading in °C.
+  static inline float NativeTemperature = 0;
   bool Begin() {
     if (NativeFailuresBeforeId == 0)
       return true;
@@ -31,7 +33,7 @@ class BMx280 {
       NativeFailuresBeforeId--;
     return false;
   }
-  float GetTemperature() { return 0; }
+  float GetTemperature() { return NativeTemperature; }
   float GetPressure() { return 0; }
   float GetHumidity() { return 0; }
   void Shutdown() {}

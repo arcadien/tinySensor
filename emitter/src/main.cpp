@@ -78,6 +78,15 @@ static void SerialPrintInfo(Hal *hal, const char *name, uint16_t value,
 static void SerialPrintInfo(Hal *, const char *, uint16_t, const char *) {}
 #endif
 
+// FUNC-SENSOR-005: a corrected temperature outside -20.0...+50.0 °C is a
+// sensor fault, left absent so no environment frame goes out. float, not
+// double: 48.7f + 1.3 must land on the 50.0 bound.
+static void SetPlausibleTemperature(Measurements &m, float corrected) {
+  if (corrected >= -20.0f && corrected <= 50.0f) {
+    m.SetTemperature(corrected);
+  }
+}
+
 // Temperature, humidity and pressure from the fitted environment sensors.
 static Measurements ReadEnvironment(Hal *hal) {
   Measurements m;
@@ -90,7 +99,7 @@ static Measurements ReadEnvironment(Hal *hal) {
   }
   if (identified) {
     hal->Delay30ms();
-    m.SetTemperature(bmx280.GetTemperature() + TEMPERATURE_OFFSET);
+    SetPlausibleTemperature(m, bmx280.GetTemperature() + TEMPERATURE_OFFSET);
 #if defined(USE_BME280)
     m.SetHumidity(bmx280.GetHumidity());
 #if !defined(OREGON_NO_PRESSURE)  // CONF-BUILD-013: THGR228N frame
@@ -106,7 +115,7 @@ static Measurements ReadEnvironment(Hal *hal) {
   ds18b20sensor.Convert();
   int16_t temp = ds18b20sensor.Read();
   if (temp != 0) {  // 0 = read error
-    m.SetTemperature((float)temp + TEMPERATURE_OFFSET);
+    SetPlausibleTemperature(m, (float)temp + TEMPERATURE_OFFSET);
   }
 #endif
   (void)hal;  // unused when no environment sensor is fitted

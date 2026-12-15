@@ -27,8 +27,10 @@ class Ds18b20 {
  public:
   Ds18b20(Hal *hal) : _hal(hal) {}
   void Begin() {}
+  // Test hook: reading in whole °C, 0 = read error.
+  static inline int16_t NativeTemperature = 0;
   void Convert() {}
-  int16_t Read() { return 0; }
+  int16_t Read() { return NativeTemperature; }
 #endif
 
  private:
