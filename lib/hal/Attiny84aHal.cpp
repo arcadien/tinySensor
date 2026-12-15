@@ -282,7 +282,7 @@ void Attiny84aHal::DelayX10Gap() {
   _delay_us(X10_GAP_US);
 }
 
-static uint16_t AdcRead(Hal &hal, uint8_t admux) {
+static uint16_t AdcRead(uint8_t admux) {
   PRR &= ~_BV(PRADC);
   ADCSRA |= _BV(ADEN);
   ADMUX = admux;
@@ -310,16 +310,16 @@ static uint16_t AdcRead(Hal &hal, uint8_t admux) {
 }
 
 uint16_t Attiny84aHal::GetRawBattery(void) {
-  return AdcRead(*this, _BV(MUX0));  // PA1
+  return AdcRead(_BV(MUX0));  // PA1
 }
 
 uint16_t Attiny84aHal::GetRawAnalogSensor() {
-  return AdcRead(*this, 0x00);  // PA0
+  return AdcRead(0x00);  // PA0
 }
 
 uint16_t Attiny84aHal::GetRawInternal11Ref(void) {
   // measure 1.1v internal ref against VCC
-  return AdcRead(*this, _BV(MUX0) | _BV(MUX5));
+  return AdcRead(_BV(MUX0) | _BV(MUX5));
 }
 
 /*
