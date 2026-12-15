@@ -174,3 +174,16 @@
 **derives_from:** [TECH-DECODE-002](technical.md#tech-decode-002)
 
 **Description:** On the Pro Mini, the serial port is the hardware USART (TX D1/PD1, 57600 baud 8N1, interrupt-driven 128-byte transmit buffer set by [CONF-DECODE-004](configuration.md#conf-decode-004)): a debug output only, which works with or without a USB-serial adapter connected. On the Pro Micro it is the native USB CDC serial, whose rate is ignored. A line is followed by `\r\n`, and is dropped when the transmit buffer lacks room for it, so the receiver never waits for the serial port to drain, nor for a USB host on the Pro Micro. Incoming bytes are ignored and no startup banner is sent.
+
+---
+
+### PLAT-WATCHDOG-001
+**Title:** An awake part that outlasts one watchdog period resets the ATtiny84A, which then runs a normal cycle; sleep is unaffected
+
+**Status:** validated
+
+**Dependencies:** [PLAT-POWER-001](#plat-power-001), [PLAT-POWER-008](#plat-power-008)
+
+**derives_from:** [TECH-MAIN-001](technical.md#tech-main-001)
+
+**Description:** The awake part of a cycle runs from a wake or a reset to the next power-down sleep: sensor power-on, measurements, transmissions, sensor power-off. When it is not over one period of the 8-second hardware watchdog after it starts, the watchdog resets the chip no later than two periods after that start. After the reset the chip starts from its reset state ([PLAT-POWER-008](#plat-power-008)) and runs a normal cycle, without waiting first. A sleep period never causes a reset, and sleep durations are unchanged ([PLAT-POWER-001](#plat-power-001), [CONF-BUILD-017](configuration.md#conf-build-017)). Reason: if a sensor bus line is held low (bad contact, broken pull-up, moisture), the cycle can wait forever. Without a reset, the probe stays silent until its battery is disconnected. A normal awake part lasts well under 8 s, so a healthy cycle never triggers the reset.
