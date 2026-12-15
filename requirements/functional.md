@@ -368,6 +368,17 @@
 
 **Examples:** after a flash at 20 °C ambient, the first environment frame carries about 20 °C, like the next cycle. With the sensor unplugged, the cycle still sends its X10 battery frame but no environment frame; the offset never turns the missing reading into a value.
 
+### FUNC-SENSOR-005
+**Title:** A temperature outside −20.0…+50.0 °C is not sent: the cycle sends no environment frame
+
+**Status:** validated
+
+**Dependencies:** [CONF-BUILD-002](configuration.md#conf-build-002), [CONF-BUILD-016](configuration.md#conf-build-016), [FUNC-SENSOR-001](#func-sensor-001), [FUNC-SENSOR-002](#func-sensor-002), [FUNC-SENSOR-004](#func-sensor-004)
+
+**Description:** Each cycle checks the temperature it would send, the sensor reading plus `TEMPERATURE_OFFSET` before rounding, against −20.0…+50.0 °C, bounds included, whichever sensor gives it. Outside that range the cycle has no temperature: it sends no environment frame, Oregon or Lacrosse alike, so no humidity or pressure either; the X10 meters and the luminosity frame go out as usual. Reason: a read during a bus failure gives garbage that converts to an absurd temperature, which the base station and Home Assistant would store as a real reading. A wrong value is worse than a missing one.
+
+**Examples:** 21.3 °C sends 21.3 °C; −20.0 °C and 50.0 °C are sent; −20.01 °C, 50.01 °C and 185 °C send no environment frame, the X10 battery frame still goes out. With `TEMPERATURE_OFFSET=1.3`, a reading of 48.7 °C sends 50.0 °C and 49.0 °C (50.3 °C corrected) sends nothing; a DS18B20 power-on value of 85 °C sends nothing.
+
 ### FUNC-ANALOG-001
 **Title:** Auxiliary analog input on PA0 measured in millivolts
 
