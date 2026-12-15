@@ -1,6 +1,6 @@
 # Architecture
 
-_Last updated: 2026-12-02 — [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004) (THGR228N frame ends after the CRC) and [CONF-BUILD-017](../requirements/configuration.md#conf-build-017) (`SLEEP_TIME_MS`, `Hal::HibernateMs`)_
+_Last updated: 2026-12-15 — [PLAT-WATCHDOG-001](../requirements/platform.md#plat-watchdog-001) (watchdog in interrupt + reset mode, awake hang resets the chip)_
 
 Emitter firmware paths (`src/`, `include/`, `test/`, `platformio.ini`) are relative to `emitter/`; `lib/` is at the repository root, shared with `tinyDecoders/`.
 
@@ -87,7 +87,11 @@ Protocol encoders and sensor wrappers that use the HAL receive `Hal*` at constru
 
 ### Watchdog sleep
 
-The watchdog runs in interrupt mode only (WDE = 0), set to 8 s by the `Attiny84aHal` constructor; `WATCHDOG_vect` calls `wdt_reset()` and re-arms WDIE. It is never stopped, so it free-runs across cycles.
+The watchdog runs in interrupt + reset mode (WDE | WDIE), set to 8 s by the `Attiny84aHal` constructor. It is never stopped, so it free-runs across cycles.
+
+- **Hang recovery** ([PLAT-WATCHDOG-001](../requirements/platform.md#plat-watchdog-001)): a timeout clears WDIE in hardware and runs `WATCHDOG_vect`; the next timeout with WDIE clear resets the chip. The ISR calls `wdt_reset()` and re-arms WDIE only while a `volatile bool sleeping` flag is true; the sleep loop sets it just before `sleep_cpu()` and clears it just after. So sleep is unchanged, and an awake part still running one period after the wake (e.g. TinyI2C spinning on SCL held low) is reset one period later, 8 to 16 s after the wake. A normal awake part is far shorter than 8 s.
+- **After a watchdog reset** WDRF in `MCUSR` keeps WDE forced on with the short default timeout: the constructor clears `MCUSR` first, then sets the 8 s WDE | WDIE configuration with the timed sequence, so the chip does not reset again before its first cycle.
+- `SetWatchdog` (short steps of `HibernateMs` and the 8 s restore) writes WDE | WDIE with the prescaler, so reset mode is kept on every reconfiguration.
 
 - **`Hibernate(s)`** ([PLAT-POWER-001](../requirements/platform.md#plat-power-001)): unchanged, counts `s / 8` (min 1) 8 s interrupts. The first interrupt comes one 8 s period after the previous one, so the active time is absorbed in it: period = N whole watchdog periods while the active time is under one period.
 - **`HibernateMs(ms)`** ([CONF-BUILD-017](../requirements/configuration.md#conf-build-017)): greedy decomposition of `ms` over the datasheet nominal timeouts 8000, 4000, 2000, 1000, 500, 250, 125, 64, 32, 16 ms; a remainder under 16 ms is dropped, and a value under 16 ms sleeps nothing. The 8000 ms steps are counted on the free-running 8 s watchdog exactly as `Hibernate` does (no reconfiguration, active time absorbed). Each shorter step then reconfigures the prescaler with the timed sequence (`cli`, `wdt_reset`, `WDCE|WDE`, then `WDIE|WDPn` within 4 cycles, `sei`) and sleeps one interrupt. If any shorter step ran, the 8 s prescaler is restored the same way, with `wdt_reset()`, before returning, so the next cycle's first 8 s period starts at wake. Consequence: period = N × T8 + Σ short steps, independent of the active time while it stays under T8 and N ≥ 1; with N = 0 the active time adds to the period. T8 and the short timeouts run at the board's watchdog rate, which the bench calibration of `SLEEP_TIME_MS` absorbs. Each step is a power-down sleep with the same peripheral and pin handling ([PLAT-POWER-003](../requirements/platform.md#plat-power-003)) and BOD disable as `Hibernate`. Example: 40250 → five 8 s interrupts, then one 250 ms step, then back to 8 s.
@@ -268,6 +272,7 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [CONF-BUILD-013](../requirements/configuration.md#conf-build-013) | `main.cpp` / `EnvironmentEncoder.h` / `platformio.ini` | OREGON_NO_PRESSURE: ReadEnvironment stores no pressure, OregonV3 sends THGR228N; without USE_OREGON → #error |
 | [CONF-BUILD-014](../requirements/configuration.md#conf-build-014) | `platformio.ini` / `docs/environments.md` | `[env:mushroom]` in default_envs: Oregon ch 3 / 0x3C, BME280 without pressure, BATTERY_DIVIDER=2, TEMPERATURE_OFFSET=0.9, X10 meter 7, 3000 mV, 43.0 s period (bench-calibrated `SLEEP_TIME_MS`, [CONF-BUILD-017](../requirements/configuration.md#conf-build-017)) |
 | [CONF-BUILD-016](../requirements/configuration.md#conf-build-016) | `main.cpp` / `include/config.h` / `platformio.ini` | TEMPERATURE_OFFSET (°C, default 0) added in ReadEnvironment to a present temperature (BMx280 or DS18B20), before ApplyMeasurements; humidity, pressure, luminosity, X10 untouched |
+| [PLAT-WATCHDOG-001](../requirements/platform.md#plat-watchdog-001) | `Attiny84aHal` | Watchdog in WDE + WDIE mode (constructor and `SetWatchdog`); `MCUSR` cleared first in the constructor; `WATCHDOG_vect` re-arms WDIE only while `sleeping` (set around `sleep_cpu()`), so an awake hang resets the chip 8 to 16 s after the wake (*Watchdog sleep*) |
 | [PLAT-POWER-001](../requirements/platform.md#plat-power-001) | `Attiny84aHal` | Hibernate loops SLEEP_MODE_PWR_DOWN for s / 8 WDT periods, rounded down; minimum 1 period; brownout detection off during each period |
 | [PLAT-POWER-002](../requirements/platform.md#plat-power-002) | `Attiny84aHal` / `main.cpp` | PA2 (SENSOR_VCC) driven high before first sensor read; driven low after last transmission |
 | [PLAT-POWER-003](../requirements/platform.md#plat-power-003) | `Attiny84aHal` | PRR bits for USI/Timer0/Timer1/ADC set in sleep(); PA2 and PB0 outputs held low, PA3–PA6 and PA0/PA1 inputs without pull-up, PB3 pulled up, PB2 pulled up unless `USE_SWITCHED_5V`, PA7/PB1 keep their last level; all restored on wake |
