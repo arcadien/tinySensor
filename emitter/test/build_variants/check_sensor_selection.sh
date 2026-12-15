@@ -13,9 +13,8 @@
 # PLATFORMIO_BUILD_FLAGS is appended after the env build_flags, so -U undoes
 # an env -D (gcc: last option wins).
 #
-# CONF-BUILD-013. Production side must provide (not created here), in
-# include/config.h, an #error naming CONF-BUILD-013 when OREGON_NO_PRESSURE is
-# set with USE_BMP280 and without USE_BME280.
+# CONF-BUILD-013: the rejected case expects the include/config.h #error naming
+# CONF-BUILD-013 (OREGON_NO_PRESSURE with USE_BMP280 and without USE_BME280).
 #
 # Usage: test/build_variants/check_sensor_selection.sh   (PIO=/path/to/pio to override)
 set -u
