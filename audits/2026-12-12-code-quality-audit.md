@@ -1,4 +1,4 @@
-# Status: repository audit (2026-12-12)
+# Code quality audit — 2026-12-12
 
 Audited commit: 13fb1348c5673f41490e588dbb64747504d1f5af
 
@@ -13,6 +13,7 @@ Audited commit: 13fb1348c5673f41490e588dbb64747504d1f5af
    - **Problem:** the I2C library waits without limit for SCL to go high (`TinyI2CMaster.cpp:29,97,131`: `while (!(PIN_USI_CL & ...))`). Case: a bad BME280 contact, a broken pull-up or moisture on the bus holds SCL low; the loop never ends and the watchdog never resets the chip, since the ISR re-arms it. The probe stays silent until the battery is pulled, i.e. the mushroom is opened.
    - **Fix:** watchdog in interrupt + reset mode (`WDE | WDIE`); the ISR re-arms `WDIE` only when a `volatile bool sleeping` flag (set around `sleep_cpu()` in `PowerDown`) is true. An awake cycle lasts less than 8 s, so a lock-up gives a reset within 8 to 16 s. About 5 lines, plus a bench sheet (I2C bus forced to ground, wait for the restart).
    - **If we skip it:** the first I2C glitch removes the probe from HA and the RAR502 until someone steps in.
+   - **Status:** fixed, [PLAT-WATCHDOG-001](../requirements/platform.md#plat-watchdog-001), 7b1a3e3 (PR 100); bench sheet not run yet.
 
 ## Should fix
 
@@ -21,29 +22,33 @@ Audited commit: 13fb1348c5673f41490e588dbb64747504d1f5af
    - **Problem:** if the bus drops between `Begin()` and `readTempC()`, the bytes read are 0xFF; the Bosch compensation gives an absurd value, clamped but sent. Base station and HA store it as a real reading.
    - **Fix:** do not transmit a temperature outside -20…+50 °C (user request, 2026-12-11): one range check in `ReadEnvironment` before `SetTemperature`, through `/rbd`.
    - **If we skip it:** false spikes in HA, nonsense on the RAR502.
+   - **Status:** fixed, [FUNC-SENSOR-005](../requirements/functional.md#func-sensor-005), 8562a52 and 9a688b9 (PR 100).
 
 3. **The DS18B20 path loses the whole band around 0 °C** (`emitter/include/Ds18b20.h:21-24`, `emitter/src/main.cpp:105-112`)
    - **What this is:** `Read()` returns whole degrees (`temp / 16`), and 0 means "read error".
    - **Problem:** integer division truncates toward zero: any reading from -0.94 °C to +0.94 °C gives 0, treated as an error, so no frame goes out, exactly at freezing. 2.9 °C is sent as 2.0 °C, and the 85 °C power-on value goes through.
    - **Fix:** no physical environment uses `USE_DS18B20` (only `native_cycle_ds18b20`): delete the path. Otherwise `Read()` returns a status and tenths (`temp * 10 / 16`).
    - **If we skip it:** the next DS18B20 board is silent every frosty night.
+   - **Status:** open: keep and fix (user decision 2026-12-15).
 
 4. **BMP280 + Lacrosse sends an invalid frame type** (`lib/LacrosseWS7000/LacrosseWS7000.cpp`, `SendType`)
    - **What this is:** the frame type comes from the fields present: 1 (T), 3 (T+H), 7 (T+H+P), 8 (light).
    - **Problem:** a BMP280 gives temperature + pressure without humidity, `availableData = 5`: no match, the frame goes out as type 0xF and receivers drop it.
    - **Fix:** no physical environment uses `USE_BMP280`: delete the option (and its build variant in `check_sensor_selection.sh`), or reject the combination with `#error`.
    - **If we skip it:** the first Lacrosse BMP280 board sends frames nobody reads.
+   - **Status:** open: keep and fix (user decision 2026-12-15).
 
 5. **Unused X10 API, tested for nothing** (`lib/x10/x10rf.cpp:83-250`)
    - **What this is:** the firmware only calls `RFXmeter(id, 0x00, value)`.
    - **Problem:** `RFXsensor`, `x10Security`, `x10SecurityParity` and the 15 other `RFXmeter` packet types (two interval `switch`es that do nothing) only serve `test_x10`. About 140 lines to read and keep.
    - **Fix:** keep `RFXmeter` with type 0x00 only (`setMeterValue` + parity), delete the rest and its tests.
    - **If we skip it:** no bug, but dead code that looks like a feature.
+   - **Status:** open.
 
 ## Nice to have
 
-6. **LED switched twice per X10 frame** (`lib/x10/x10rf.cpp:31-52`, `emitter/src/main.cpp:57-63`): `SendCommand` turns the LED on and off, and `TRANSMIT_WITH_LED` does it again around the call. Remove the two LED lines from `SendCommand`.
-7. **Unused parameter** (`lib/hal/Attiny84aHal.cpp:277`): `AdcRead(Hal &hal, ...)` never uses `hal`. Remove it from the function and its 3 calls.
+6. **LED switched twice per X10 frame** (`lib/x10/x10rf.cpp:31-52`, `emitter/src/main.cpp:57-63`): `SendCommand` turns the LED on and off, and `TRANSMIT_WITH_LED` does it again around the call. Remove the two LED lines from `SendCommand`. **Status:** fixed, 44877b7 (PR 100).
+7. **Unused parameter** (`lib/hal/Attiny84aHal.cpp:277`): `AdcRead(Hal &hal, ...)` never uses `hal`. Remove it from the function and its 3 calls. **Status:** fixed, 333a364 (PR 100).
 
 2 smaller points left out: the inner `i` of `SendCommand` shadows the outer loop, and `ComputeVccMv` divides by zero if the ADC reads 0 (does not happen in practice).
 
