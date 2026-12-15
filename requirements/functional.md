@@ -250,7 +250,7 @@
 ### FUNC-X10-002
 **Title:** RFXsensor frame: address and type, check, value, status and nibble-sum parity
 
-**Status:** validated
+**Status:** deprecated
 
 **Dependencies:** —
 
