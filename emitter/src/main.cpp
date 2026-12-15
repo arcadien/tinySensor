@@ -149,7 +149,7 @@ void runCycle(Hal *hal) {
   SerialPrintInfo(hal, "Vbatt", batteryVoltageInMv, " mV");
   if (!lowBattery) {
     TRANSMIT_WITH_LED(
-        x10encoder.RFXmeter(BATTERY_VOLTAGE_X10_ID, 0x00,
+        x10encoder.RFXmeter(BATTERY_VOLTAGE_X10_ID,
                             ConversionTools::dec16ToHex(batteryVoltageInMv)));
   }
 #endif
@@ -162,7 +162,7 @@ void runCycle(Hal *hal) {
         hal->ConvertAnalogValueToMv(analogMeasurement, vccMv);
     SerialPrintInfo(hal, "Analog voltage", analogVoltage, " mV");
     TRANSMIT_WITH_LED(x10encoder.RFXmeter(
-        ANALOG1_X10_ID, 0x00, ConversionTools::dec16ToHex(analogVoltage)));
+        ANALOG1_X10_ID, ConversionTools::dec16ToHex(analogVoltage)));
   }
 #endif
 
