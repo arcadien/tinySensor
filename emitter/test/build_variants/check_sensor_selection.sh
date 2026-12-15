@@ -5,8 +5,9 @@
 # HAL sequence from the same flags, so a passing run means the cycle honours
 # the selection.
 #
-# The DS18B20 + BME280 case is compile+run only: the native Ds18b20 and BMx280
-# stubs both read 0, so which sensor provides the temperature is NOT verified.
+# The DS18B20 + BME280 case is compile+run only: the native Ds18b20 stub read
+# fails by default and its tests are ignored, so which sensor provides the
+# temperature is NOT verified.
 #
 # PLATFORMIO_BUILD_FLAGS is appended after the env build_flags, so -U undoes
 # an env -D (gcc: last option wins).

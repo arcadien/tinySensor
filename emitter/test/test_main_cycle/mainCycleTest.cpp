@@ -61,8 +61,14 @@
  * with a given sensor reading:
  *   - include/BMx280.h: `static inline float NativeTemperature = 0;`,
  *     returned by GetTemperature()
- *   - include/Ds18b20.h: `static inline int16_t NativeTemperature = 0;`,
- *     returned by Read() (whole °C, 0 = read error as on AVR)
+ *
+ * FUNC-SENSOR-002. Production side must provide (not created here), in the
+ * native branch of include/Ds18b20.h, replacing `NativeTemperature`:
+ *   - `static inline int16_t NativeRaw = 0;`: the reading in 1/16 °C
+ *   - `static inline bool NativeReadOk = false;`: the read status, apart from
+ *     the value (false = no presence pulse, CRC mismatch or all-zero
+ *     scratchpad on AVR), so raw 0 (0.0 °C) is a valid reading.
+ * The cycle then uses NativeRaw / 16 °C, unrounded, only when NativeReadOk.
  */
 #if defined(USE_DS18B20)
 #include <Ds18b20.h>
@@ -74,8 +80,7 @@
 #endif
 
 // An environment frame needs a protocol and a temperature. On native builds
-// only the BMx280 stub yields one by default: the Ds18b20 stub reads 0
-// (= read error).
+// only the BMx280 stub yields one by default: the Ds18b20 stub read fails.
 #if defined(ENVIRONMENT_PROTOCOL) && \
     (defined(USE_BMP280) || defined(USE_BME280))
 #define EXPECT_ENVIRONMENT_FRAME
@@ -628,8 +633,9 @@ void Expect_sensor_never_identified_sends_no_environment_frame_but_x10() {
     (defined(BMX280_FITTED) || defined(USE_DS18B20))
 static const float NOT_SENT = NAN;
 
-// Sensor reading, under the build's TEMPERATURE_OFFSET, and the temperature
-// the environment frame carries (NOT_SENT: no environment frame).
+// Sensor reading (DS18B20: raw 1/16 °C), under the build's TEMPERATURE_OFFSET,
+// and the temperature the environment frame carries (NOT_SENT: no environment
+// frame).
 struct TemperatureRangeCase {
   const char *id;
   double offset;  // rows run only in the env built with this offset
@@ -639,13 +645,13 @@ struct TemperatureRangeCase {
 
 static const TemperatureRangeCase temperatureRangeCases[] = {
 #if defined(USE_DS18B20)
-    // DS18B20 reads whole °C; native_cycle_ds18b20 has TEMPERATURE_OFFSET=1.3
-    {"ds-21-sends-22.3", 1.3, 21, 22.3f},
-    {"ds-48-sends-49.3", 1.3, 48, 49.3f},
-    {"ds-49-corrected-50.3-not-sent", 1.3, 49, NOT_SENT},
-    {"ds-85-power-on-value-not-sent", 1.3, 85, NOT_SENT},
-    {"ds-minus-21-sends-minus-19.7", 1.3, -21, -19.7f},
-    {"ds-minus-22-corrected-minus-20.7-not-sent", 1.3, -22, NOT_SENT},
+    // raw 1/16 °C; native_cycle_ds18b20 has TEMPERATURE_OFFSET=1.3
+    {"ds-21-sends-22.3", 1.3, 21 * 16, 22.3f},
+    {"ds-48-sends-49.3", 1.3, 48 * 16, 49.3f},
+    {"ds-49-corrected-50.3-not-sent", 1.3, 49 * 16, NOT_SENT},
+    {"ds-85-power-on-value-not-sent", 1.3, 85 * 16, NOT_SENT},
+    {"ds-minus-21-sends-minus-19.7", 1.3, -21 * 16, -19.7f},
+    {"ds-minus-22-corrected-minus-20.7-not-sent", 1.3, -22 * 16, NOT_SENT},
 #else
     {"21.3-sends-21.3", 0, 21.3f, 21.3f},
     {"minus-20.0-bound-sent", 0, -20.0f, -20.0f},
@@ -669,7 +675,8 @@ static const TemperatureRangeCase temperatureRangeCases[] = {
 
 static void InjectTemperatureReading(float reading) {
 #if defined(USE_DS18B20)
-  Ds18b20::NativeTemperature = (int16_t)reading;
+  Ds18b20::NativeRaw = (int16_t)reading;
+  Ds18b20::NativeReadOk = true;
 #else
   BMx280::NativeTemperature = reading;
 #endif
@@ -682,6 +689,22 @@ static int OtherFrameCount() {
 #else
   return ExpectedFrameCount();
 #endif
+}
+
+// Then part of the temperature tables: X10 meters and luminosity go out as
+// usual; the environment frame carries `sent`, or none goes out (NOT_SENT).
+static void AssertEnvironmentFrame(const std::vector<unsigned char> &orders,
+                                   float sent, const char *id) {
+  TEST_ASSERT_TRUE_MESSAGE(Contains(orders, BatteryFrameOrders()), id);
+  if (std::isnan(sent)) {
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OtherFrameCount(), CountTransmissions(orders),
+                                  id);
+  } else {
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OtherFrameCount() + ENVIRONMENT_FRAMES,
+                                  CountTransmissions(orders), id);
+    TEST_ASSERT_TRUE_MESSAGE(
+        Contains(orders, EnvironmentFrameOrders(false, sent)), id);
+  }
 }
 
 // @req FUNC-SENSOR-005
@@ -704,20 +727,54 @@ void Expect_temperature_outside_minus20_plus50_sends_no_environment_frame() {
     // When
     runCycle(&spy);
 
-    // Then: X10 meters and luminosity go out as usual
-    TEST_ASSERT_TRUE_MESSAGE(Contains(spy.Orders, BatteryFrameOrders()), c.id);
-    if (std::isnan(c.sent)) {
-      TEST_ASSERT_EQUAL_INT_MESSAGE(OtherFrameCount(),
-                                    CountTransmissions(spy.Orders), c.id);
-    } else {
-      TEST_ASSERT_EQUAL_INT_MESSAGE(OtherFrameCount() + ENVIRONMENT_FRAMES,
-                                    CountTransmissions(spy.Orders), c.id);
-      TEST_ASSERT_TRUE_MESSAGE(
-          Contains(spy.Orders, EnvironmentFrameOrders(false, c.sent)), c.id);
-    }
+    // Then
+    AssertEnvironmentFrame(spy.Orders, c.sent, c.id);
   }
   TEST_ASSERT_TRUE_MESSAGE(casesRun > 0, "No case for this TEMPERATURE_OFFSET");
 }
+
+#if defined(USE_DS18B20)
+// Raw reading in 1/16 °C and read status; frame temperature with
+// native_cycle_ds18b20's TEMPERATURE_OFFSET=1.3, rounded to the tenth
+// (halves away from zero) after the offset.
+struct Ds18b20ReadCase {
+  const char *id;
+  int16_t raw;
+  bool readOk;
+  float sent;
+};
+
+static const Ds18b20ReadCase ds18b20ReadCases[] = {
+    {"raw-0-is-0.0-a-reading-sends-1.3", 0, true, 1.3f},
+    {"raw-minus-8-minus-0.5-sends-0.8", -8, true, 0.8f},
+    {"raw-46-2.875-corrected-4.175-sends-4.2", 46, true, 4.2f},
+    {"raw-401-25.0625-sends-26.4", 401, true, 26.4f},
+    {"raw-minus-163-minus-10.1875-sends-minus-8.9", -163, true, -8.9f},
+    {"raw-minus-68-corrected-minus-2.95-sends-minus-3.0", -68, true, -3.0f},
+    {"read-failed-raw-0-not-sent", 0, false, NOT_SENT},
+    {"read-failed-value-ignored-not-sent", 46, false, NOT_SENT},
+};
+
+// @req FUNC-SENSOR-002
+void Expect_ds18b20_read_at_1_16_and_failed_read_sends_no_frame() {
+#if defined(USE_BME280) || defined(USE_BMP280)
+  // check_sensor_selection.sh, compile+run only
+  TEST_IGNORE_MESSAGE("DS18B20 + BMx280: temperature source not modelled");
+#endif
+  for (const Ds18b20ReadCase &c : ds18b20ReadCases) {
+    // Given
+    Ds18b20::NativeRaw = c.raw;
+    Ds18b20::NativeReadOk = c.readOk;
+    CycleSpyHal spy;
+
+    // When
+    runCycle(&spy);
+
+    // Then
+    AssertEnvironmentFrame(spy.Orders, c.sent, c.id);
+  }
+}
+#endif
 #endif
 
 void setUp() {
@@ -726,7 +783,8 @@ void setUp() {
   BMx280::NativeTemperature = 0;
 #endif
 #if defined(USE_DS18B20)
-  Ds18b20::NativeTemperature = 0;  // read error by default
+  Ds18b20::NativeRaw = 0;
+  Ds18b20::NativeReadOk = false;  // read fails by default
 #endif
 }
 void tearDown() {}
@@ -760,6 +818,9 @@ int main(int, char **) {
     (defined(BMX280_FITTED) || defined(USE_DS18B20))
   RUN_TEST(
       Expect_temperature_outside_minus20_plus50_sends_no_environment_frame);
+#if defined(USE_DS18B20)
+  RUN_TEST(Expect_ds18b20_read_at_1_16_and_failed_read_sends_no_frame);
+#endif
 #endif
   return UNITY_END();
 }
