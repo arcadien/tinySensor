@@ -29,14 +29,14 @@ Audited commit: 13fb1348c5673f41490e588dbb64747504d1f5af
    - **Problem:** integer division truncates toward zero: any reading from -0.94 °C to +0.94 °C gives 0, treated as an error, so no frame goes out, exactly at freezing. 2.9 °C is sent as 2.0 °C, and the 85 °C power-on value goes through.
    - **Fix:** no physical environment uses `USE_DS18B20` (only `native_cycle_ds18b20`): delete the path. Otherwise `Read()` returns a status and tenths (`temp * 10 / 16`).
    - **If we skip it:** the next DS18B20 board is silent every frosty night.
-   - **Status:** open: requirement [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) validated, implementation pending
+   - **Status:** fixed, [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002), f6b6ed5, f6de903 and 2d6d5a0.
 
 4. **BMP280 + Lacrosse sends an invalid frame type** (`lib/LacrosseWS7000/LacrosseWS7000.cpp`, `SendType`)
    - **What this is:** the frame type comes from the fields present: 1 (T), 3 (T+H), 7 (T+H+P), 8 (light).
    - **Problem:** a BMP280 gives temperature + pressure without humidity, `availableData = 5`: no match, the frame goes out as type 0xF and receivers drop it.
    - **Fix:** no physical environment uses `USE_BMP280`: delete the option (and its build variant in `check_sensor_selection.sh`), or reject the combination with `#error`.
    - **If we skip it:** the first Lacrosse BMP280 board sends frames nobody reads.
-   - **Status:** open: requirement [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) validated (BMP280 sends temperature, humidity 0 % and pressure), implementation pending
+   - **Status:** fixed, [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) (BMP280 sends temperature, humidity 0 % and pressure), 4f6a47d and 60045a0.
 
 5. **Unused X10 API, tested for nothing** (`lib/x10/x10rf.cpp:83-250`)
    - **What this is:** the firmware only calls `RFXmeter(id, 0x00, value)`.
