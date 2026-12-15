@@ -20,7 +20,7 @@
 
 **Dependencies:** [FUNC-SENSOR-001](functional.md#func-sensor-001), [FUNC-SENSOR-003](functional.md#func-sensor-003)
 
-**Description:** `USE_BMP280` or `USE_BME280` selects a BMx280 sensor for the temperature; `USE_BME280` adds humidity and pressure and wins when both are set. `USE_DS18B20` selects the DS18B20; combined with a BMx280, the DS18B20 gives the temperature and the BMx280 the humidity and pressure. With no temperature sensor, no environment frame is sent. `USE_BH1750` adds luminosity reporting, whatever the temperature sensor and the environment protocol. `USE_BMP280`, `USE_BME280` or `USE_BH1750` turns on the I2C bus (`USE_I2C`) when the build does not set it.
+**Description:** `USE_BMP280` or `USE_BME280` selects a BMx280 sensor for the temperature and the pressure; `USE_BME280` adds the humidity and wins when both are set. A BMP280 sends a humidity of 0 % ([FUNC-SENSOR-001](functional.md#func-sensor-001)). `USE_DS18B20` selects the DS18B20; combined with a BMx280, the DS18B20 gives the temperature and the BMx280 the pressure and the humidity. With no temperature sensor, no environment frame is sent. `USE_BH1750` adds luminosity reporting, whatever the temperature sensor and the environment protocol. `USE_BMP280`, `USE_BME280` or `USE_BH1750` turns on the I2C bus (`USE_I2C`) when the build does not set it.
 
 ### CONF-BUILD-003
 **Title:** Set Oregon channel and rolling code per environment
