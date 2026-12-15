@@ -29,7 +29,6 @@ testing support.
 // lib/hal/Attiny84aHal.cpp.
 
 void x10rf::SendCommand(uint8_t *data, uint8_t byteCount) {
-  _hal->LedOn();
   for (int i = 0; i < _rf_repeats; i++) {
     // preamble
     _hal->RadioGoHigh();
@@ -47,7 +46,6 @@ void x10rf::SendCommand(uint8_t *data, uint8_t byteCount) {
     // space between message repeat
     _hal->DelayX10Gap();
   }
-  _hal->LedOff();
   _hal->RadioGoLow();
 }
 
