@@ -158,7 +158,7 @@
 
 **Description:** `TEMPERATURE_OFFSET` is a per-board correction in °C, decimal and possibly negative, added to the measured temperature before the environment frame rounds and clamps it. Like `INTERNAL_1v1`, it calibrates a sensor whose error is constant from one reading to the next. It applies to whichever sensor gives the temperature ([CONF-BUILD-002](#conf-build-002)), with Oregon and Lacrosse alike. When it is not set, it is 0. A failed temperature read stays unsent: the offset never creates a temperature. Humidity, pressure, luminosity and the X10 meters are not corrected.
 
-**Examples:** with `TEMPERATURE_OFFSET=1.3`, a BME280 reading of 20.96 °C sends 22.3 °C; a DS18B20 reading of 21 °C sends 22.3 °C; −1.0 °C sends 0.3 °C; 99.0 °C sends 99.9 °C; a failed DS18B20 read sends no environment frame. With `TEMPERATURE_OFFSET=-0.5`, 21.0 °C sends 20.5 °C.
+**Examples:** with `TEMPERATURE_OFFSET=1.3`, a BME280 reading of 20.96 °C sends 22.3 °C; a DS18B20 reading of 21 °C sends 22.3 °C; −1.0 °C sends 0.3 °C; 48.0 °C sends 49.3 °C; a failed DS18B20 read sends no environment frame. With `TEMPERATURE_OFFSET=-0.5`, 21.0 °C sends 20.5 °C.
 
 ### CONF-BUILD-017
 **Title:** Sleep time can be set in nominal watchdog milliseconds
