@@ -686,6 +686,11 @@ static int OtherFrameCount() {
 
 // @req FUNC-SENSOR-005
 void Expect_temperature_outside_minus20_plus50_sends_no_environment_frame() {
+#if defined(USE_DS18B20) && (defined(USE_BME280) || defined(USE_BMP280))
+  // both sensors set the temperature: the source is not modelled
+  // (check_sensor_selection.sh, compile+run only)
+  TEST_IGNORE_MESSAGE("DS18B20 + BMx280: temperature source not modelled");
+#endif
   int casesRun = 0;
   for (const TemperatureRangeCase &c : temperatureRangeCases) {
     if (c.offset != TEMPERATURE_OFFSET) {
