@@ -1,6 +1,6 @@
 # Architecture
 
-_Last updated: 2026-12-15 — [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) (DS18B20 read status and 1/16 °C value), [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) (BMP280 sends pressure and humidity 0 %)_
+_Last updated: 2026-12-15 — [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) (DS18B20 read status and 1/16 °C value), [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) (BMP280 sends pressure and humidity 0 %), [FUNC-X10-001](../requirements/functional.md#func-x10-001) (RFXmeter packet type 0 only)_
 
 Emitter firmware paths (`src/`, `include/`, `test/`, `platformio.ini`) are relative to `emitter/`; `lib/` is at the repository root, shared with `tinyDecoders/`.
 
@@ -42,7 +42,7 @@ graph TD
 | `TestHal_` | Host-native stub; records HAL calls as char tokens in `Orders` vector | — |
 | `OregonV3` | Encodes temperature/humidity/pressure into Oregon Scientific v2.1 frames (bit doubling, despite the class name) in the layout RFLink `Plugin_048.c` decodes: sync nibble in byte 0, IDs `EA4C`/`1A2D`/`5A5D`, rolling code byte 3, flags nibble 8, pressure byte 8 = hPa − 795, CRC-8 byte 9 on `1A2D` frames | — |
 | `LacrosseWS7000` | Encodes temperature/humidity/pressure/luminosity into Lacrosse WS7000 frames | — |
-| `x10rf` | Encodes meter readings into X10 RF frames (battery voltage, analog sensors); routes all timing through Hal X10 delay methods | [FUNC-X10-005](../requirements/functional.md#func-x10-005), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
+| `x10rf` | Encodes meter readings into X10 RFXmeter frames (battery voltage, analog sensors); routes all timing through Hal X10 delay methods | [FUNC-X10-001](../requirements/functional.md#func-x10-001), [FUNC-X10-005](../requirements/functional.md#func-x10-005), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
 | `BMx280` | Abstracts BMP280/BME280 I2C sensor behind a common interface; no `Hal*`, hardware access delegated to SparkFun BME280 over TinyI2C; file-scope object in `main.cpp`; `Begin()` returns true only when the chip ID reads 0x58 (BMP280) or 0x60 (BME280) | [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001), [FUNC-SENSOR-004](../requirements/functional.md#func-sensor-004), [TECH-HAL-001](../requirements/technical.md#tech-hal-001) |
 | `Ds18b20` | Wrapper class encapsulating DS18B20 1-Wire access; accepts `Hal*` at construction; exposes `Begin()`, `Convert()`, `Read()`; uses `hal->Delay1s()` between convert and read on AVR; stubs on non-AVR | [TECH-SENSOR-001](../requirements/technical.md#tech-sensor-001) |
 | `SoftSerial` | Software UART for debug logging (optional, `USE_SERIAL_LOG`) | — |
@@ -224,10 +224,10 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [FUNC-LACROSSE-007](../requirements/functional.md#func-lacrosse-007) | `LacrosseWS7000` | Luminosity in a type-5 frame, WS2500-19 layout: 3-digit mantissa (units/tens/hundreds), exponent nibble (lux = mantissa × 10^exp, smallest exponent with the rounded mantissa ≤ 999), 3 zero exposure nibbles |
 | [FUNC-LACROSSE-008](../requirements/functional.md#func-lacrosse-008) | `LacrosseWS7000` | Frame ends with XOR checksum nibble and running-sum nibble (init 5) |
 | [FUNC-LACROSSE-009](../requirements/functional.md#func-lacrosse-009) | `LacrosseWS7000` | Bit 1 = high 400 / low 800 µs, bit 0 = high 800 / low 400 µs; nibble bits LSB first, then a one-bit separator |
-| [FUNC-X10-001](../requirements/functional.md#func-x10-001) | `x10rf` | RFXmeter 6-byte frame: address, partial complement, 24-bit value, packet-type nibble, nibble-sum parity |
-| [FUNC-X10-002](../requirements/functional.md#func-x10-002) | `x10rf` | RFXsensor 4-byte frame: address+type bits, partial complement, value, packet-type status + nibble-sum parity |
+| [FUNC-X10-001](../requirements/functional.md#func-x10-001) | `x10rf` | RFXmeter 6-byte frame: address, partial complement, 24-bit value, packet type 0, nibble-sum parity; `RFXmeter(address, value)` takes no packet-type argument (saves flash) |
+| [FUNC-X10-002](../requirements/functional.md#func-x10-002) | `x10rf` | Deprecated: RFXsensor is removed, no RFXsensor frame is sent |
 | [FUNC-X10-003](../requirements/functional.md#func-x10-003) | `x10rf` | Deprecated: x10Switch is removed, no X10 switch frame is sent |
-| [FUNC-X10-004](../requirements/functional.md#func-x10-004) | `x10rf` | x10Security 6-byte frame: address, address with its low nibble inverted, command + complement, id, XOR-fold parity |
+| [FUNC-X10-004](../requirements/functional.md#func-x10-004) | `x10rf` | Deprecated: x10Security is removed, no X10 security frame is sent |
 | [FUNC-X10-005](../requirements/functional.md#func-x10-005) | `x10rf` | Two copies per cycle, each a preamble (DelayX10PreambleHigh 8960 µs, DelayX10PreambleLow 4500 µs), bits high DelayX10BitShort 560 µs then low 560 µs (`0`) or DelayX10BitShort + DelayX10BitLong = 1680 µs (`1`), then a 40 ms silence (DelayX10Gap); LED framing per [PLAT-POWER-004](../requirements/platform.md#plat-power-004) |
 | [FUNC-X10-006](../requirements/functional.md#func-x10-006) | `main.cpp` | Battery voltage BCD-encoded and transmitted via RFXmeter; suppressed when lowBattery |
 | [FUNC-X10-007](../requirements/functional.md#func-x10-007) | `main.cpp` | Analog sensor voltage BCD-encoded and transmitted via RFXmeter; suppressed when lowBattery |
