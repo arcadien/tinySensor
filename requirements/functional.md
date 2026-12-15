@@ -239,13 +239,13 @@
 **Description:** A one bit is radio high 400 µs then low 800 µs; a zero bit is high 800 µs then low 400 µs. Every nibble of the frame (type, address, data and check nibbles) is sent as its four bits, least significant first, followed by a one bit.
 
 ### FUNC-X10-001
-**Title:** RFXmeter frame: address, address check, 24-bit value, packet type and nibble-sum parity
+**Title:** RFXmeter frame: address, address check, 24-bit value, packet type 0 and nibble-sum parity
 
 **Status:** validated
 
 **Dependencies:** —
 
-**Description:** An RFXmeter frame is 6 bytes: byte 0 is the address; byte 1 is the address with its high nibble inverted; bytes 2–4 carry the 24-bit value: byte 4 its high byte, byte 2 its middle byte, byte 3 its low byte (the value is 0 when it does not fit in 24 bits); the high nibble of byte 5 is the packet type; the low nibble of byte 5 is the inverted sum of all the nibbles before it. It is sent per [FUNC-X10-005](#func-x10-005).
+**Description:** An RFXmeter frame is 6 bytes: byte 0 is the address; byte 1 is the address with its high nibble inverted; bytes 2–4 carry the 24-bit value: byte 4 its high byte, byte 2 its middle byte, byte 3 its low byte (the value is 0 when it does not fit in 24 bits); the high nibble of byte 5 is 0, the counter-reading packet type; the low nibble of byte 5 is the inverted sum of all the nibbles before it. It is sent per [FUNC-X10-005](#func-x10-005). Reason: the sensor only reports readings; the other packet types configure a real RFXmeter (interval, calibration, address).
 
 ### FUNC-X10-002
 **Title:** RFXsensor frame: address and type, check, value, status and nibble-sum parity

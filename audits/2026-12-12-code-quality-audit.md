@@ -43,7 +43,7 @@ Audited commit: 13fb1348c5673f41490e588dbb64747504d1f5af
    - **Problem:** `RFXsensor`, `x10Security`, `x10SecurityParity` and the 15 other `RFXmeter` packet types (two interval `switch`es that do nothing) only serve `test_x10`. About 140 lines to read and keep.
    - **Fix:** keep `RFXmeter` with type 0x00 only (`setMeterValue` + parity), delete the rest and its tests.
    - **If we skip it:** no bug, but dead code that looks like a feature.
-   - **Status:** open.
+   - **Status:** open: requirement [FUNC-X10-001](../requirements/functional.md#func-x10-001) validated (packet type 0 only), [FUNC-X10-002](../requirements/functional.md#func-x10-002) and [FUNC-X10-004](../requirements/functional.md#func-x10-004) deprecated, implementation pending
 
 ## Nice to have
 
