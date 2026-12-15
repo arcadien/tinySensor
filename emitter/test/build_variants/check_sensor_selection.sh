@@ -53,4 +53,9 @@ check_variant "BH1750 with Oregon" \
   native_cycle_oregon "$LIGHT_FLAGS"
 check_variant "DS18B20 + BME280 builds and runs (source not verified)" \
   native_cycle_oregon_vcc "-DUSE_DS18B20"
+# offset 1.3 (redefines the env -0.5; -U would run after every -D): the
+# DS18B20 cases of test_main_cycle are written for it
+check_variant "DS18B20 only with Lacrosse: temperature-only type 0x0 frame" \
+  native_cycle_lacrosse \
+  "-UUSE_BMP280 -DUSE_DS18B20 -DTEMPERATURE_OFFSET=1.3"
 exit "$FAILED"
