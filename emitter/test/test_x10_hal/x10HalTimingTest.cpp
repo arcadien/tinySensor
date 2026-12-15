@@ -206,10 +206,10 @@ void SendCommand_uses_hal_preamble_high_delay() {
   uint8_t data[1] = {0x00};
 
   // When
-  // Trigger SendCommand indirectly via a known public method (RFXsensor).
+  // Trigger SendCommand indirectly via a known public method (RFXmeter).
   // We clear after construction so only the Send call populates Orders.
   TestHal.ClearOrders();
-  encoder.RFXsensor(0xF2, 't', 't', 0);
+  encoder.RFXmeter(0xF2, 0);
 
   // Then
   TEST_ASSERT_TRUE_MESSAGE(ordersContain(TestHal.Orders, TOK_PREAMBLE_HIGH),
@@ -225,7 +225,7 @@ void SendCommand_uses_hal_preamble_low_delay() {
 
   // When
   TestHal.ClearOrders();
-  encoder.RFXsensor(0xF2, 't', 't', 0);
+  encoder.RFXmeter(0xF2, 0);
 
   // Then
   TEST_ASSERT_TRUE_MESSAGE(
@@ -241,7 +241,7 @@ void SendCommand_uses_hal_gap_delay_after_transmission() {
 
   // When
   TestHal.ClearOrders();
-  encoder.RFXsensor(0xF2, 't', 't', 0);
+  encoder.RFXmeter(0xF2, 0);
 
   // Then
   TEST_ASSERT_TRUE_MESSAGE(
@@ -259,7 +259,7 @@ void SendCommand_preamble_sequence_is_high_then_low() {
 
   // When
   TestHal.ClearOrders();
-  encoder.RFXsensor(0xF2, 't', 't', 0);
+  encoder.RFXmeter(0xF2, 0);
 
   // Then — find first occurrence of preamble high token and verify ordering
   const std::vector<unsigned char> &orders = TestHal.Orders;
@@ -293,14 +293,14 @@ void SendX10RfBit_zero_uses_hal_bit_short_delays_no_long() {
   // Given
   // A zero bit must generate: RadioGoHigh, BitShort, RadioGoLow, BitShort
   // It must NOT generate a BitLong token.
-  // We use 0x00 address sensor which sends all-zero data bytes.
-  // We call RFXsensor with value=0 and observe Orders for zero-bit pattern.
+  // We use address 0x00 and value 0, which send all-zero data bytes.
+  // We observe Orders for the zero-bit pattern.
   TestHal.ClearOrders();
   x10rf encoder(&TestHal, 1);
   TestHal.ClearOrders();
 
   // When
-  encoder.RFXsensor(0x00, 't', 't', 0x00);
+  encoder.RFXmeter(0x00, 0);
 
   // Then
   // The bit-short token must appear (all-zero byte has 8 zero bits each needing
@@ -327,8 +327,8 @@ void SendX10RfBit_one_uses_hal_bit_long_delay() {
   TestHal.ClearOrders();
 
   // When
-  // RFXsensor address 0xFF, type 't', packet 't', value 0xFF
-  encoder.RFXsensor(0xFF, 't', 't', 0xFF);
+  // RFXmeter address 0xFF, value 0xFFFFFF
+  encoder.RFXmeter(0xFF, 0xFFFFFF);
 
   // Then
   TEST_ASSERT_TRUE_MESSAGE(
@@ -345,7 +345,7 @@ void SendCommand_gap_appears_once_per_repeat() {
   TestHal.ClearOrders();
 
   // When
-  encoder.RFXsensor(0xF2, 't', 't', 0);
+  encoder.RFXmeter(0xF2, 0);
 
   // Then
   int gapCount = countToken(TestHal.Orders, TOK_GAP);
@@ -364,7 +364,7 @@ void SendCommand_preamble_appears_once_per_repeat() {
   TestHal.ClearOrders();
 
   // When
-  encoder.RFXsensor(0xF2, 't', 't', 0);
+  encoder.RFXmeter(0xF2, 0);
 
   // Then
   int preHighCount = countToken(TestHal.Orders, TOK_PREAMBLE_HIGH);

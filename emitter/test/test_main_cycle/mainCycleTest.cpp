@@ -33,6 +33,7 @@
 #include <conversionTools.h>
 #include <main.h>
 #include <algorithm>
+#include <cmath>
 #include <unity.h>
 #include <vector>
 
@@ -54,12 +55,43 @@
 #define BMX280_FITTED
 #endif
 
+/*
+ * FUNC-SENSOR-005. Production side must provide (not created here), test
+ * hooks in the native branches of the sensor wrappers, so a cycle can be run
+ * with a given sensor reading:
+ *   - include/BMx280.h: `static inline float NativeTemperature = 0;`,
+ *     returned by GetTemperature()
+ *
+ * FUNC-SENSOR-001. Production side must provide (not created here), in the
+ * native branch of include/BMx280.h:
+ *   - `static inline float NativePressure = 0;`: the reading in Pa, returned
+ *     by GetPressure()
+ *   - `static inline float NativeHumidity = 0;`: the reading in %, returned
+ *     by GetHumidity()
+ * and read the pressure on a BMP280 build too, with a humidity of 0 %.
+ *
+ * FUNC-SENSOR-002. Production side must provide (not created here), in the
+ * native branch of include/Ds18b20.h, replacing `NativeTemperature`:
+ *   - `static inline int16_t NativeRaw = 0;`: the reading in 1/16 °C
+ *   - `static inline bool NativeReadOk = false;`: the read status, apart from
+ *     the value (false = no presence pulse, CRC mismatch or all-zero
+ *     scratchpad on AVR), so raw 0 (0.0 °C) is a valid reading.
+ * The cycle then uses NativeRaw / 16 °C, unrounded, only when NativeReadOk.
+ */
+#if defined(USE_DS18B20)
+#include <Ds18b20.h>
+#endif
+
+#if defined(USE_OREGON) || defined(USE_LACROSSE)
+#define ENVIRONMENT_PROTOCOL
+#define ENVIRONMENT_FRAMES 2  // FUNC-MAIN-001: environment frame sent twice
+#endif
+
 // An environment frame needs a protocol and a temperature. On native builds
-// only the BMx280 stub yields one: the Ds18b20 stub reads 0 (= read error).
-#if (defined(USE_OREGON) || defined(USE_LACROSSE)) && \
+// only the BMx280 stub yields one by default: the Ds18b20 stub read fails.
+#if defined(ENVIRONMENT_PROTOCOL) && \
     (defined(USE_BMP280) || defined(USE_BME280))
 #define EXPECT_ENVIRONMENT_FRAME
-#define ENVIRONMENT_FRAMES 2  // FUNC-MAIN-001: environment frame sent twice
 // FUNC-MAIN-001: Delay30ms added between the two copies, on top of the
 // transmission's own trailing Delay30ms (9 x 30 = 270 ms of silence).
 #define ENVIRONMENT_GAP_EXTRA_30MS 8
@@ -177,18 +209,21 @@ static int CountTransmissions(const std::vector<unsigned char> &orders) {
   return n;
 }
 
-#if defined(EXPECT_ENVIRONMENT_FRAME)
+#if defined(ENVIRONMENT_PROTOCOL)
 // Orders of one environment encoder Send(), without the LED/delay wrapper.
+// Default: native BMx280 stub values; CONF-BUILD-016: offset on the
+// temperature only. FUNC-SENSOR-001: a BMx280 (BMP280 included) gives
+// humidity and pressure (hPa).
 static std::vector<unsigned char> EnvironmentFrameOrders(
-    bool lowBattery = false) {
+    bool lowBattery = false, float temperature = 0 + TEMPERATURE_OFFSET,
+    float humidity = 0, float pressureHpa = 0) {
   CycleSpyHal ref;
   Measurements m;
-  // native BMx280 stub values; CONF-BUILD-016: offset on the temperature only
-  m.SetTemperature(0 + TEMPERATURE_OFFSET);
-#if defined(USE_BME280)
-  m.SetHumidity(0);
+  m.SetTemperature(temperature);
+#if defined(BMX280_FITTED)
+  m.SetHumidity(humidity);
 #if !defined(OREGON_NO_PRESSURE)
-  m.SetPressure(0);  // CONF-BUILD-013: without pressure -> THGR228N frame
+  m.SetPressure(pressureHpa);  // CONF-BUILD-013: without -> THGR228N frame
 #endif
 #endif
   EnvironmentEncoder environment(&ref);
@@ -197,7 +232,9 @@ static std::vector<unsigned char> EnvironmentFrameOrders(
   environment.Send();
   return ref.Orders;
 }
+#endif
 
+#if defined(EXPECT_ENVIRONMENT_FRAME)
 // Duration of a recorded token in microseconds; non-delay tokens take 0.
 static unsigned long TokenDurationUs(unsigned char token) {
   switch (token) {
@@ -236,14 +273,13 @@ static std::vector<unsigned char> ReferenceCycleOrders() {
   batteryMv *= BATTERY_DIVIDER;  // FUNC-BATTERY-002: PA1 reads battery / ratio
 #endif
 #endif
-  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, 0x00,
-               ConversionTools::dec16ToHex(batteryMv));
+  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, ConversionTools::dec16ToHex(batteryMv));
   AppendFrame(expected, ref);
 
 #if defined(ANALOG1_X10_ID)
   uint16_t analogMv =
       ref.ConvertAnalogValueToMv(ref.GetRawAnalogSensor(), vccMv);
-  x10.RFXmeter(ANALOG1_X10_ID, 0x00, ConversionTools::dec16ToHex(analogMv));
+  x10.RFXmeter(ANALOG1_X10_ID, ConversionTools::dec16ToHex(analogMv));
   AppendFrame(expected, ref);
 #endif
 
@@ -271,6 +307,27 @@ static std::vector<unsigned char> ReferenceCycleOrders() {
   expected.push_back(POWER_OFF);
   expected.push_back(HIBERNATE);
   return expected;
+}
+
+// Orders of the X10 battery meter frame, without the LED/delay wrapper.
+static std::vector<unsigned char> BatteryFrameOrders() {
+  CycleSpyHal ref;
+  x10rf x10(&ref, 2);
+  uint16_t vccMv = ref.ComputeVccMv(INTERNAL_1v1);
+#if defined(BATTERY_IS_VCC)
+  uint16_t batteryMv = vccMv;
+#else
+  uint16_t batteryMv =
+      ref.ConvertAnalogValueToMv(ref.GetRawBattery(), vccMv) * BATTERY_DIVIDER;
+#endif
+  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, ConversionTools::dec16ToHex(batteryMv));
+  return ref.Orders;
+}
+
+static bool Contains(const std::vector<unsigned char> &orders,
+                     const std::vector<unsigned char> &frame) {
+  return std::search(orders.begin(), orders.end(), frame.begin(),
+                     frame.end()) != orders.end();
 }
 
 static int Count(const std::vector<unsigned char> &orders, unsigned char c) {
@@ -386,8 +443,9 @@ void Expect_cycle_sends_one_frame_per_enabled_output_of_the_variant() {
 }
 
 // @req TECH-MAIN-001
-// @req CONF-BUILD-002 (BMP280: temperature only; BME280: + humidity,
-// pressure)
+// @req CONF-BUILD-002 (BMx280: temperature + pressure; humidity from a
+// BME280, 0 % on a BMP280)
+// @req FUNC-SENSOR-001 (native_cycle_oregon / _lacrosse: BMP280 full frame)
 // @req FUNC-BATTERY-002 (battery meter = PA1 voltage x divider ratio)
 // @req CONF-BUILD-012 (native_cycle_oregon_divider: BATTERY_DIVIDER=2)
 // @req CONF-BUILD-013 (OREGON_NO_PRESSURE: THGR228N temperature+humidity)
@@ -558,19 +616,7 @@ void Expect_sensor_never_identified_sends_no_environment_frame_but_x10() {
   // Given
   BMx280::NativeFailuresBeforeId = -1;
   CycleSpyHal spy;
-  CycleSpyHal ref;
-  std::vector<unsigned char> battery;
-  x10rf x10(&ref, 2);
-  uint16_t vccMv = ref.ComputeVccMv(INTERNAL_1v1);
-#if defined(BATTERY_IS_VCC)
-  uint16_t batteryMv = vccMv;
-#else
-  uint16_t batteryMv =
-      ref.ConvertAnalogValueToMv(ref.GetRawBattery(), vccMv) * BATTERY_DIVIDER;
-#endif
-  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, 0x00,
-               ConversionTools::dec16ToHex(batteryMv));
-  battery = ref.Orders;
+  std::vector<unsigned char> battery = BatteryFrameOrders();
 
   // When
   runCycle(&spy);
@@ -586,17 +632,219 @@ void Expect_sensor_never_identified_sends_no_environment_frame_but_x10() {
 #endif
   TEST_ASSERT_EQUAL_INT(ExpectedFrameCount() - environmentFrames,
                         CountTransmissions(spy.Orders));
-  TEST_ASSERT_TRUE_MESSAGE(
-      std::search(spy.Orders.begin(), spy.Orders.end(), battery.begin(),
-                  battery.end()) != spy.Orders.end(),
-      "No X10 battery frame");
+  TEST_ASSERT_TRUE_MESSAGE(Contains(spy.Orders, battery),
+                           "No X10 battery frame");
   TEST_ASSERT_EQUAL_CHAR(HIBERNATE, spy.Orders.back());
 }
+#endif
+
+#if defined(ENVIRONMENT_PROTOCOL) && defined(BMX280_FITTED)
+// BMx280 reading and the humidity the frame carries: the chip's on a BME280,
+// 0 % on a BMP280 whatever the stub returns (the chip has no humidity).
+struct Bmx280ReadingCase {
+  const char *id;
+  float temperature;  // °C, before TEMPERATURE_OFFSET
+  float pressurePa;
+  float humidity;
+  float humiditySent;
+};
+
+static const Bmx280ReadingCase bmx280ReadingCases[] = {
+#if defined(USE_BME280)
+    {"bme280-21.3C-1013.4hPa-55pct", 21.3f, 101340, 55, 55},
+    {"bme280-1013.6hPa-not-truncated", 21.3f, 101360, 55, 55},
+#else
+    {"bmp280-21.3C-1013.4hPa-sends-0pct", 21.3f, 101340, 55, 0},
+    {"bmp280-1013.6hPa-not-truncated", 21.3f, 101360, 55, 0},
+#endif
+};
+
+// @req FUNC-SENSOR-001
+void Expect_bmx280_frame_carries_temperature_pressure_and_humidity() {
+#if defined(USE_DS18B20)
+  // the DS18B20 gives the temperature: covered by check_sensor_selection.sh
+  TEST_IGNORE_MESSAGE("DS18B20 + BMx280: temperature source not modelled");
+#endif
+  for (const Bmx280ReadingCase &c : bmx280ReadingCases) {
+    // Given
+    BMx280::NativeTemperature = c.temperature;
+    BMx280::NativePressure = c.pressurePa;
+    BMx280::NativeHumidity = c.humidity;
+    CycleSpyHal spy;
+
+    // When
+    runCycle(&spy);
+
+    // Then: Lacrosse type 0x4 / Oregon BTHR918 (THGR228N with
+    // OREGON_NO_PRESSURE), hPa = Pa / 100 unrounded, the encoder rounds
+    std::vector<unsigned char> frame =
+        EnvironmentFrameOrders(false, c.temperature + TEMPERATURE_OFFSET,
+                               c.humiditySent, c.pressurePa / 100);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(ExpectedFrameCount(),
+                                  CountTransmissions(spy.Orders), c.id);
+    TEST_ASSERT_TRUE_MESSAGE(Contains(spy.Orders, frame), c.id);
+  }
+}
+#endif
+
+#if defined(ENVIRONMENT_PROTOCOL) && \
+    (defined(BMX280_FITTED) || defined(USE_DS18B20))
+static const float NOT_SENT = NAN;
+
+// Sensor reading (DS18B20: raw 1/16 °C), under the build's TEMPERATURE_OFFSET,
+// and the temperature the environment frame carries (NOT_SENT: no environment
+// frame).
+struct TemperatureRangeCase {
+  const char *id;
+  double offset;  // rows run only in the env built with this offset
+  float reading;
+  float sent;
+};
+
+static const TemperatureRangeCase temperatureRangeCases[] = {
+#if defined(USE_DS18B20)
+    // raw 1/16 °C; native_cycle_ds18b20 has TEMPERATURE_OFFSET=1.3
+    {"ds-21-sends-22.3", 1.3, 21 * 16, 22.3f},
+    {"ds-48-sends-49.3", 1.3, 48 * 16, 49.3f},
+    {"ds-49-corrected-50.3-not-sent", 1.3, 49 * 16, NOT_SENT},
+    {"ds-85-power-on-value-not-sent", 1.3, 85 * 16, NOT_SENT},
+    {"ds-minus-21-sends-minus-19.7", 1.3, -21 * 16, -19.7f},
+    {"ds-minus-22-corrected-minus-20.7-not-sent", 1.3, -22 * 16, NOT_SENT},
+#else
+    {"21.3-sends-21.3", 0, 21.3f, 21.3f},
+    {"minus-20.0-bound-sent", 0, -20.0f, -20.0f},
+    {"50.0-bound-sent", 0, 50.0f, 50.0f},
+    {"minus-20.01-not-sent", 0, -20.01f, NOT_SENT},
+    {"50.01-not-sent", 0, 50.01f, NOT_SENT},
+    {"185-not-sent", 0, 185.0f, NOT_SENT},
+    {"offset+1.3-48.7-sends-50.0", 1.3, 48.7f, 50.0f},
+    {"offset+1.3-49.0-corrected-50.3-not-sent", 1.3, 49.0f, NOT_SENT},
+    {"offset+1.3-minus-21.3-sends-minus-20.0", 1.3, -21.3f, -20.0f},
+    {"offset+1.3-minus-21.31-not-sent", 1.3, -21.31f, NOT_SENT},
+    {"offset+1.3-185-not-sent", 1.3, 185.0f, NOT_SENT},
+    {"offset-0.5-21.3-sends-20.8", -0.5, 21.3f, 20.8f},
+    {"offset-0.5-50.5-sends-50.0", -0.5, 50.5f, 50.0f},
+    {"offset-0.5-50.51-not-sent", -0.5, 50.51f, NOT_SENT},
+    {"offset-0.5-minus-19.5-sends-minus-20.0", -0.5, -19.5f, -20.0f},
+    {"offset-0.5-minus-19.51-not-sent", -0.5, -19.51f, NOT_SENT},
+    {"offset-0.5-185-not-sent", -0.5, 185.0f, NOT_SENT},
+#endif
+};
+
+static void InjectTemperatureReading(float reading) {
+#if defined(USE_DS18B20)
+  Ds18b20::NativeRaw = (int16_t)reading;
+  Ds18b20::NativeReadOk = true;
+#else
+  BMx280::NativeTemperature = reading;
+#endif
+}
+
+// Frames other than the environment frame: X10 meters, luminosity.
+static int OtherFrameCount() {
+#if defined(EXPECT_ENVIRONMENT_FRAME)
+  return ExpectedFrameCount() - ENVIRONMENT_FRAMES;
+#else
+  return ExpectedFrameCount();
+#endif
+}
+
+// Then part of the temperature tables: X10 meters and luminosity go out as
+// usual; the environment frame carries `sent`, or none goes out (NOT_SENT).
+static void AssertEnvironmentFrame(const std::vector<unsigned char> &orders,
+                                   float sent, const char *id) {
+  TEST_ASSERT_TRUE_MESSAGE(Contains(orders, BatteryFrameOrders()), id);
+  if (std::isnan(sent)) {
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OtherFrameCount(), CountTransmissions(orders),
+                                  id);
+  } else {
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OtherFrameCount() + ENVIRONMENT_FRAMES,
+                                  CountTransmissions(orders), id);
+    TEST_ASSERT_TRUE_MESSAGE(
+        Contains(orders, EnvironmentFrameOrders(false, sent)), id);
+  }
+}
+
+// @req FUNC-SENSOR-005
+void Expect_temperature_outside_minus20_plus50_sends_no_environment_frame() {
+#if defined(USE_DS18B20) && (defined(USE_BME280) || defined(USE_BMP280))
+  // both sensors set the temperature: the source is not modelled
+  // (check_sensor_selection.sh, compile+run only)
+  TEST_IGNORE_MESSAGE("DS18B20 + BMx280: temperature source not modelled");
+#endif
+  int casesRun = 0;
+  for (const TemperatureRangeCase &c : temperatureRangeCases) {
+    if (c.offset != TEMPERATURE_OFFSET) {
+      continue;
+    }
+    casesRun++;
+    // Given
+    InjectTemperatureReading(c.reading);
+    CycleSpyHal spy;
+
+    // When
+    runCycle(&spy);
+
+    // Then
+    AssertEnvironmentFrame(spy.Orders, c.sent, c.id);
+  }
+  TEST_ASSERT_TRUE_MESSAGE(casesRun > 0, "No case for this TEMPERATURE_OFFSET");
+}
+
+#if defined(USE_DS18B20)
+// Raw reading in 1/16 °C and read status; frame temperature with
+// native_cycle_ds18b20's TEMPERATURE_OFFSET=1.3, rounded to the tenth
+// (halves away from zero) after the offset.
+struct Ds18b20ReadCase {
+  const char *id;
+  int16_t raw;
+  bool readOk;
+  float sent;
+};
+
+static const Ds18b20ReadCase ds18b20ReadCases[] = {
+    {"raw-0-is-0.0-a-reading-sends-1.3", 0, true, 1.3f},
+    {"raw-minus-8-minus-0.5-sends-0.8", -8, true, 0.8f},
+    {"raw-46-2.875-corrected-4.175-sends-4.2", 46, true, 4.2f},
+    {"raw-401-25.0625-sends-26.4", 401, true, 26.4f},
+    {"raw-minus-163-minus-10.1875-sends-minus-8.9", -163, true, -8.9f},
+    {"raw-minus-68-corrected-minus-2.95-sends-minus-3.0", -68, true, -3.0f},
+    {"read-failed-raw-0-not-sent", 0, false, NOT_SENT},
+    {"read-failed-value-ignored-not-sent", 46, false, NOT_SENT},
+};
+
+// @req FUNC-SENSOR-002
+void Expect_ds18b20_read_at_1_16_and_failed_read_sends_no_frame() {
+#if defined(USE_BME280) || defined(USE_BMP280)
+  // check_sensor_selection.sh, compile+run only
+  TEST_IGNORE_MESSAGE("DS18B20 + BMx280: temperature source not modelled");
+#endif
+  for (const Ds18b20ReadCase &c : ds18b20ReadCases) {
+    // Given
+    Ds18b20::NativeRaw = c.raw;
+    Ds18b20::NativeReadOk = c.readOk;
+    CycleSpyHal spy;
+
+    // When
+    runCycle(&spy);
+
+    // Then
+    AssertEnvironmentFrame(spy.Orders, c.sent, c.id);
+  }
+}
+#endif
 #endif
 
 void setUp() {
 #if defined(BMX280_FITTED)
   BMx280::NativeFailuresBeforeId = 0;  // stub identifies itself by default
+  BMx280::NativeTemperature = 0;
+  BMx280::NativePressure = 0;
+  BMx280::NativeHumidity = 0;
+#endif
+#if defined(USE_DS18B20)
+  Ds18b20::NativeRaw = 0;
+  Ds18b20::NativeReadOk = false;  // read fails by default
 #endif
 }
 void tearDown() {}
@@ -625,6 +873,17 @@ int main(int, char **) {
       Expect_sensor_identified_on_first_attempt_sends_the_environment_frame);
   RUN_TEST(Expect_sensor_identified_after_retries_within_100ms_sends_the_frame);
   RUN_TEST(Expect_sensor_never_identified_sends_no_environment_frame_but_x10);
+#endif
+#if defined(ENVIRONMENT_PROTOCOL) && defined(BMX280_FITTED)
+  RUN_TEST(Expect_bmx280_frame_carries_temperature_pressure_and_humidity);
+#endif
+#if defined(ENVIRONMENT_PROTOCOL) && \
+    (defined(BMX280_FITTED) || defined(USE_DS18B20))
+  RUN_TEST(
+      Expect_temperature_outside_minus20_plus50_sends_no_environment_frame);
+#if defined(USE_DS18B20)
+  RUN_TEST(Expect_ds18b20_read_at_1_16_and_failed_read_sends_no_frame);
+#endif
 #endif
   return UNITY_END();
 }

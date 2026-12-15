@@ -192,7 +192,7 @@
 
 **Dependencies:** [TECH-HAL-001](#tech-hal-001), [FUNC-SENSOR-002](functional.md#func-sensor-002)
 
-**Description:** On a DS18B20 build, all 1-Wire access goes through a sensor wrapper given the `Hal` ([TECH-HAL-001](#tech-hal-001)): the cycle (`runCycle`) touches no AVR register and calls no 1-Wire driver function, so native builds run it with the sensor reading 0. After each read, PA3 is released: an input without internal pull-up, never left driven high (the 1-Wire driver leaves it driven high). R6 pulls the line up to `SENSOR_VCC` while the sensors are powered ([PLAT-POWER-007](platform.md#plat-power-007)), so a released PA3 never powers the DS18B20 with the sensor rail off.
+**Description:** On a DS18B20 build, all 1-Wire access goes through a sensor wrapper given the `Hal` ([TECH-HAL-001](#tech-hal-001)): the cycle (`runCycle`) touches no AVR register and calls no 1-Wire driver function, so native builds run it with the sensor not answering. After each read, PA3 is released: an input without internal pull-up, never left driven high (the 1-Wire driver leaves it driven high). R6 pulls the line up to `SENSOR_VCC` while the sensors are powered ([PLAT-POWER-007](platform.md#plat-power-007)), so a released PA3 never powers the DS18B20 with the sensor rail off.
 
 ---
 

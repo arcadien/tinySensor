@@ -239,18 +239,18 @@
 **Description:** A one bit is radio high 400 µs then low 800 µs; a zero bit is high 800 µs then low 400 µs. Every nibble of the frame (type, address, data and check nibbles) is sent as its four bits, least significant first, followed by a one bit.
 
 ### FUNC-X10-001
-**Title:** RFXmeter frame: address, address check, 24-bit value, packet type and nibble-sum parity
+**Title:** RFXmeter frame: address, address check, 24-bit value, packet type 0 and nibble-sum parity
 
 **Status:** validated
 
 **Dependencies:** —
 
-**Description:** An RFXmeter frame is 6 bytes: byte 0 is the address; byte 1 is the address with its high nibble inverted; bytes 2–4 carry the 24-bit value: byte 4 its high byte, byte 2 its middle byte, byte 3 its low byte (the value is 0 when it does not fit in 24 bits); the high nibble of byte 5 is the packet type; the low nibble of byte 5 is the inverted sum of all the nibbles before it. It is sent per [FUNC-X10-005](#func-x10-005).
+**Description:** An RFXmeter frame is 6 bytes: byte 0 is the address; byte 1 is the address with its high nibble inverted; bytes 2–4 carry the 24-bit value: byte 4 its high byte, byte 2 its middle byte, byte 3 its low byte (the value is 0 when it does not fit in 24 bits); the high nibble of byte 5 is 0, the counter-reading packet type; the low nibble of byte 5 is the inverted sum of all the nibbles before it. It is sent per [FUNC-X10-005](#func-x10-005). Reason: the sensor only reports readings; the other packet types configure a real RFXmeter (interval, calibration, address).
 
 ### FUNC-X10-002
 **Title:** RFXsensor frame: address and type, check, value, status and nibble-sum parity
 
-**Status:** validated
+**Status:** deprecated
 
 **Dependencies:** —
 
@@ -268,7 +268,7 @@
 ### FUNC-X10-004
 **Title:** X10 security frame with a single parity bit
 
-**Status:** validated
+**Status:** deprecated
 
 **Dependencies:** —
 
@@ -329,24 +329,26 @@
 **Description:** The battery is low when its voltage is below the build's threshold ([CONF-BUILD-007](configuration.md#conf-build-007)). Then the battery and analog X10 meter frames and the luminosity frames ([FUNC-SENSOR-003](#func-sensor-003)) are not sent, and Oregon frames carry the battery-low flag ([FUNC-OREGON-011](#func-oregon-011)). The environment frame is still sent; a Lacrosse frame has no battery-low flag, so it is unchanged.
 
 ### FUNC-SENSOR-001
-**Title:** Temperature, humidity and pressure read from a BME280 or BMP280 at I2C address 0x76
+**Title:** Temperature and pressure read from a BMP280 or BME280 at I2C address 0x76, humidity from a BME280 only; a BMP280 sends a humidity of 0 %
 
 **Status:** validated
 
 **Dependencies:** —
 
-**Description:** On a build with a BME280 or BMP280 ([CONF-BUILD-002](configuration.md#conf-build-002)), each cycle reads the temperature (°C), the pressure in hPa (the sensor value in Pa divided by 100, not rounded: each encoder rounds it to its frame resolution) and, on a BME280, the humidity (%) from the sensor at I2C address 0x76, then puts the sensor to sleep.
+**Description:** On a build with a BME280 or BMP280 ([CONF-BUILD-002](configuration.md#conf-build-002)), each cycle reads from the sensor at I2C address 0x76 the temperature (°C) and the pressure (hPa: the Pa value divided by 100, not rounded, since each encoder rounds it), then puts the sensor to sleep. A BME280 also gives the humidity (%); a BMP280 has none, so its frame carries a humidity of 0 %. Reason: pressure is the useful value of a BMP280, and both protocols carry pressure only in a frame with a humidity field. Receivers store that 0 % as a reading; this is accepted.
+
+**Examples:** a BMP280 at 21.3 °C and 1013.4 hPa sends Lacrosse type 0x4 with 21.3 °C, 0.0 % and 1013.4 hPa, or Oregon BTHR918 with 21.3 °C, 0 % and 1013 hPa. A BME280 at 55 % sends the same frames with 55 %.
 
 ### FUNC-SENSOR-002
-**Title:** DS18B20 temperature read on the 1-Wire bus on PA3, in whole °C
+**Title:** DS18B20 temperature read on the 1-Wire bus on PA3 at its 1/16 °C resolution; 0.0 °C is a reading, a failed read sends no environment frame
 
-**Status:** draft
+**Status:** validated
 
-**Dependencies:** —
+**Dependencies:** [CONF-BUILD-002](configuration.md#conf-build-002), [CONF-BUILD-016](configuration.md#conf-build-016), [FUNC-OREGON-005](#func-oregon-005), [FUNC-OREGON-006](#func-oregon-006), [FUNC-LACROSSE-004](#func-lacrosse-004)
 
-**Verification:** build — the AVR builds with `USE_DS18B20`; no sensor unit in service uses a DS18B20
+**Description:** On a build with a DS18B20, each cycle starts a conversion on the 1-Wire bus on PA3, waits 1 s and reads the temperature: the raw value in 1/16 °C divided by 16, not rounded. The environment frame rounds it to the tenth (halves away from zero) after adding `TEMPERATURE_OFFSET`. A read fails when the sensor gives no presence pulse, when the scratchpad CRC does not match, or when the whole scratchpad reads as zeros. The cycle then has no temperature and sends no environment frame. Reason: the readings around freezing matter most outdoors, so a failure must never be signalled by a temperature value.
 
-**Description:** On a build with a DS18B20, each cycle starts a conversion on the 1-Wire bus on PA3, waits 1 s and reads the result. The temperature in whole °C is the raw 1/16 °C value divided by 16. A result of 0 °C counts as a failed read, so a real 0 °C is lost too: the cycle then has no temperature and, with no other temperature source, sends no environment frame ([CONF-BUILD-002](configuration.md#conf-build-002)). Wrapper details: [TECH-SENSOR-001](technical.md#tech-sensor-001).
+**Examples:** raw 0 sends 0.0 °C; raw −8 sends −0.5 °C; raw 46 (2.875 °C) sends 2.9 °C; raw 401 (25.0625 °C) sends 25.1 °C; raw −162 (−10.125 °C) sends −10.1 °C; raw 4 (0.25 °C) sends 0.3 °C. With the probe unplugged (no presence pulse), no environment frame goes out and the X10 battery frame still does. Raw 1360 (85 °C, the power-on value) sends nothing ([FUNC-SENSOR-005](#func-sensor-005)).
 
 ### FUNC-SENSOR-003
 **Title:** BH1750 luminosity sent twice as a Lacrosse luminosity frame
@@ -367,6 +369,17 @@
 **Description:** On a build with a BME280 or BMP280, each cycle reads the sensor only after it identifies itself as a BMP280 or BME280, so the first cycle after power-up (reset, flash, battery reconnect) is as valid as later ones. When it has not identified itself within 120 ms of the sensor rail turning on, the cycle uses no value from it: when it gives the temperature, no environment frame is sent ([CONF-BUILD-002](configuration.md#conf-build-002)). Reason: a wrong value is worse than a missing one; a sensor read before it is ready returns 0 or garbage.
 
 **Examples:** after a flash at 20 °C ambient, the first environment frame carries about 20 °C, like the next cycle. With the sensor unplugged, the cycle still sends its X10 battery frame but no environment frame; the offset never turns the missing reading into a value.
+
+### FUNC-SENSOR-005
+**Title:** A temperature outside −20.0…+50.0 °C is not sent: the cycle sends no environment frame
+
+**Status:** validated
+
+**Dependencies:** [CONF-BUILD-002](configuration.md#conf-build-002), [CONF-BUILD-016](configuration.md#conf-build-016), [FUNC-SENSOR-001](#func-sensor-001), [FUNC-SENSOR-002](#func-sensor-002), [FUNC-SENSOR-004](#func-sensor-004)
+
+**Description:** Each cycle checks the temperature it would send, the sensor reading plus `TEMPERATURE_OFFSET` before rounding, against −20.0…+50.0 °C, bounds included, whichever sensor gives it. Outside that range the cycle has no temperature: it sends no environment frame, Oregon or Lacrosse alike, so no humidity or pressure either; the X10 meters and the luminosity frame go out as usual. Reason: a read during a bus failure gives garbage that converts to an absurd temperature, which the base station and Home Assistant would store as a real reading. A wrong value is worse than a missing one.
+
+**Examples:** 21.3 °C sends 21.3 °C; −20.0 °C and 50.0 °C are sent; −20.01 °C, 50.01 °C and 185 °C send no environment frame, the X10 battery frame still goes out. With `TEMPERATURE_OFFSET=1.3`, a reading of 48.7 °C sends 50.0 °C and 49.0 °C (50.3 °C corrected) sends nothing; a DS18B20 power-on value of 85 °C sends nothing.
 
 ### FUNC-ANALOG-001
 **Title:** Auxiliary analog input on PA0 measured in millivolts

@@ -24,14 +24,17 @@ ISR(BADISR_vect) {
   }
 }
 
-//
-// * Interrupt routine called each 8 seconds in the
-// * default setup, which is the longest timeout period
-// * accepted by the hardware watchdog
-//
+// true only around sleep_cpu(): an awake hang is not re-armed
+// (PLAT-WATCHDOG-001)
+static volatile bool sleeping = false;
+
+// Watchdog timeout: hardware clears WDIE, so the next timeout resets the chip
+// unless the ISR re-arms it, which it does only for a sleep wake
 ISR(WATCHDOG_vect) {
-  wdt_reset();
-  _WD_CONTROL_REG |= _BV(WDIE);
+  if (sleeping) {
+    wdt_reset();
+    _WD_CONTROL_REG |= _BV(WDIE);
+  }
 }
 
 static void UseLessPowerAsPossible() {
@@ -70,10 +73,12 @@ static void PowerDown(uint16_t n) {
 
     // brownout detection off for this sleep (p.36): BODS only holds for
     // 3 cycles, so the timed sequence must directly precede the sleep
+    sleeping = true;
     sleep_bod_disable();
     sleep_cpu();
     // here the system is sleeping
     // here the system wakes up
+    sleeping = false;
     sleep_disable();
     n--;
   }
@@ -84,13 +89,13 @@ static void PowerDown(uint16_t n) {
 // file scope, not on the stack: an AVR stack frame costs flash
 static uint16_t counts[WATCHDOG_STEP_COUNT];
 
-// Watchdog prescaler change, interrupt mode: WDIE | WDP bits must be written
-// within 4 cycles of WDCE | WDE (datasheet 8.5.2)
+// Watchdog prescaler change, interrupt + reset mode: WDE | WDIE | WDP bits
+// must be written within 4 cycles of WDCE | WDE (datasheet 8.5.2)
 static void SetWatchdog(uint8_t control) {
   cli();
   wdt_reset();
   _WD_CONTROL_REG |= _BV(WDCE) | _BV(WDE);
-  _WD_CONTROL_REG = control;
+  _WD_CONTROL_REG = _BV(WDE) | control;
   sei();
 }
 
@@ -156,11 +161,14 @@ static void sleep(uint16_t n8, bool shortSteps) {
 }
 
 Attiny84aHal::Attiny84aHal() {
-  UseLessPowerAsPossible();
-
-  // Watchdog setup - 8s sleep time
+  // Watchdog 8 s, interrupt + reset mode; first, because after a watchdog
+  // reset WDRF forces WDE on with the 16 ms timeout until MCUSR is cleared
+  MCUSR = 0;
+  wdt_reset();
   _WD_CONTROL_REG |= _BV(WDCE) | _BV(WDE);
-  _WD_CONTROL_REG = _BV(WDP3) | _BV(WDP0) | _BV(WDIE);
+  _WD_CONTROL_REG = _BV(WDE) | _BV(WDIE) | _BV(WDP3) | _BV(WDP0);
+
+  UseLessPowerAsPossible();
 
   // ADC sampling time setup
   ADCSRA = _BV(ADPS0) | _BV(ADPS1) | _BV(ADPS2);
@@ -274,7 +282,7 @@ void Attiny84aHal::DelayX10Gap() {
   _delay_us(X10_GAP_US);
 }
 
-static uint16_t AdcRead(Hal &hal, uint8_t admux) {
+static uint16_t AdcRead(uint8_t admux) {
   PRR &= ~_BV(PRADC);
   ADCSRA |= _BV(ADEN);
   ADMUX = admux;
@@ -302,16 +310,16 @@ static uint16_t AdcRead(Hal &hal, uint8_t admux) {
 }
 
 uint16_t Attiny84aHal::GetRawBattery(void) {
-  return AdcRead(*this, _BV(MUX0));  // PA1
+  return AdcRead(_BV(MUX0));  // PA1
 }
 
 uint16_t Attiny84aHal::GetRawAnalogSensor() {
-  return AdcRead(*this, 0x00);  // PA0
+  return AdcRead(0x00);  // PA0
 }
 
 uint16_t Attiny84aHal::GetRawInternal11Ref(void) {
   // measure 1.1v internal ref against VCC
-  return AdcRead(*this, _BV(MUX0) | _BV(MUX5));
+  return AdcRead(_BV(MUX0) | _BV(MUX5));
 }
 
 /*

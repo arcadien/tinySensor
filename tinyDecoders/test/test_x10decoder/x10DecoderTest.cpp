@@ -29,7 +29,7 @@ static const Timing nominal = {8960, 4500, 560, 560, 1680};
 
 static std::vector<uint8_t> rfxmeterBytes(uint8_t address, uint32_t value) {
   x10rf encoder(&TestHal, 1);
-  encoder.RFXmeter(address, 0, value);
+  encoder.RFXmeter(address, value);
   return std::vector<uint8_t>(encoder.getMessage(), encoder.getMessage() + 6);
 }
 
@@ -81,7 +81,7 @@ void X10Decoder_decodes_each_repeat_of_x10rf_rfxmeter() {
     // Given
     x10rf encoder(&TestHal, 2);
     TestHal.ClearOrders();
-    encoder.RFXmeter(c.address, 0, c.value);
+    encoder.RFXmeter(c.address, c.value);
     std::vector<Pulse> pulses = OrdersToPulses(TestHal.Orders);
     X10Decoder decoder;
     int frames = 0;

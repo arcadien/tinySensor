@@ -84,7 +84,7 @@ void OrdersToPulses_loops_back_x10_rfxmeter_frame() {
   // and a trailing 1-bit (2 pulses each); the gap stretches the last low pulse
   x10rf encoder(&TestHal, 1);
   TestHal.ClearOrders();
-  encoder.RFXmeter(0x0A, 0x00, 0);
+  encoder.RFXmeter(0x0A, 0);
 
   // When
   std::vector<Pulse> pulses = OrdersToPulses(TestHal.Orders);

@@ -41,6 +41,11 @@
 #error "CONF-BUILD-013: OREGON_NO_PRESSURE requires USE_OREGON"
 #endif
 
+// A BMP280 has no humidity: its THGR228N frame would carry a made-up 0 %.
+#if defined(OREGON_NO_PRESSURE) && defined(USE_BMP280) && !defined(USE_BME280)
+#error "CONF-BUILD-013: OREGON_NO_PRESSURE requires a BME280 (not a BMP280)"
+#endif
+
 #if !defined(USE_I2C) and \
     (defined(USE_BMP280) or defined(USE_BME280) or defined(USE_BH1750))
 #define USE_I2C
