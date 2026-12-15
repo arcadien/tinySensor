@@ -113,9 +113,9 @@ static Measurements ReadEnvironment(Hal *hal) {
 #if defined(USE_DS18B20)
   Ds18b20 ds18b20sensor(hal);
   ds18b20sensor.Convert();
-  int16_t temp = ds18b20sensor.Read();
-  if (temp != 0) {  // 0 = read error
-    SetPlausibleTemperature(m, (float)temp + TEMPERATURE_OFFSET);
+  int16_t raw = ds18b20sensor.Read();  // 1/16 °C
+  if (ds18b20sensor.ReadOk()) {
+    SetPlausibleTemperature(m, raw / 16.0f + TEMPERATURE_OFFSET);
   }
 #endif
   (void)hal;  // unused when no environment sensor is fitted
