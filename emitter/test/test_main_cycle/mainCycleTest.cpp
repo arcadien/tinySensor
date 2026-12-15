@@ -62,6 +62,14 @@
  *   - include/BMx280.h: `static inline float NativeTemperature = 0;`,
  *     returned by GetTemperature()
  *
+ * FUNC-SENSOR-001. Production side must provide (not created here), in the
+ * native branch of include/BMx280.h:
+ *   - `static inline float NativePressure = 0;`: the reading in Pa, returned
+ *     by GetPressure()
+ *   - `static inline float NativeHumidity = 0;`: the reading in %, returned
+ *     by GetHumidity()
+ * and read the pressure on a BMP280 build too, with a humidity of 0 %.
+ *
  * FUNC-SENSOR-002. Production side must provide (not created here), in the
  * native branch of include/Ds18b20.h, replacing `NativeTemperature`:
  *   - `static inline int16_t NativeRaw = 0;`: the reading in 1/16 °C
@@ -204,16 +212,18 @@ static int CountTransmissions(const std::vector<unsigned char> &orders) {
 #if defined(ENVIRONMENT_PROTOCOL)
 // Orders of one environment encoder Send(), without the LED/delay wrapper.
 // Default: native BMx280 stub values; CONF-BUILD-016: offset on the
-// temperature only.
+// temperature only. FUNC-SENSOR-001: a BMx280 (BMP280 included) gives
+// humidity and pressure (hPa).
 static std::vector<unsigned char> EnvironmentFrameOrders(
-    bool lowBattery = false, float temperature = 0 + TEMPERATURE_OFFSET) {
+    bool lowBattery = false, float temperature = 0 + TEMPERATURE_OFFSET,
+    float humidity = 0, float pressureHpa = 0) {
   CycleSpyHal ref;
   Measurements m;
   m.SetTemperature(temperature);
-#if defined(USE_BME280)
-  m.SetHumidity(0);
+#if defined(BMX280_FITTED)
+  m.SetHumidity(humidity);
 #if !defined(OREGON_NO_PRESSURE)
-  m.SetPressure(0);  // CONF-BUILD-013: without pressure -> THGR228N frame
+  m.SetPressure(pressureHpa);  // CONF-BUILD-013: without -> THGR228N frame
 #endif
 #endif
   EnvironmentEncoder environment(&ref);
@@ -435,8 +445,9 @@ void Expect_cycle_sends_one_frame_per_enabled_output_of_the_variant() {
 }
 
 // @req TECH-MAIN-001
-// @req CONF-BUILD-002 (BMP280: temperature only; BME280: + humidity,
-// pressure)
+// @req CONF-BUILD-002 (BMx280: temperature + pressure; humidity from a
+// BME280, 0 % on a BMP280)
+// @req FUNC-SENSOR-001 (native_cycle_oregon / _lacrosse: BMP280 full frame)
 // @req FUNC-BATTERY-002 (battery meter = PA1 voltage x divider ratio)
 // @req CONF-BUILD-012 (native_cycle_oregon_divider: BATTERY_DIVIDER=2)
 // @req CONF-BUILD-013 (OREGON_NO_PRESSURE: THGR228N temperature+humidity)
@@ -629,6 +640,55 @@ void Expect_sensor_never_identified_sends_no_environment_frame_but_x10() {
 }
 #endif
 
+#if defined(ENVIRONMENT_PROTOCOL) && defined(BMX280_FITTED)
+// BMx280 reading and the humidity the frame carries: the chip's on a BME280,
+// 0 % on a BMP280 whatever the stub returns (the chip has no humidity).
+struct Bmx280ReadingCase {
+  const char *id;
+  float temperature;  // °C, before TEMPERATURE_OFFSET
+  float pressurePa;
+  float humidity;
+  float humiditySent;
+};
+
+static const Bmx280ReadingCase bmx280ReadingCases[] = {
+#if defined(USE_BME280)
+    {"bme280-21.3C-1013.4hPa-55pct", 21.3f, 101340, 55, 55},
+    {"bme280-1013.6hPa-not-truncated", 21.3f, 101360, 55, 55},
+#else
+    {"bmp280-21.3C-1013.4hPa-sends-0pct", 21.3f, 101340, 55, 0},
+    {"bmp280-1013.6hPa-not-truncated", 21.3f, 101360, 55, 0},
+#endif
+};
+
+// @req FUNC-SENSOR-001
+void Expect_bmx280_frame_carries_temperature_pressure_and_humidity() {
+#if defined(USE_DS18B20)
+  // the DS18B20 gives the temperature: covered by check_sensor_selection.sh
+  TEST_IGNORE_MESSAGE("DS18B20 + BMx280: temperature source not modelled");
+#endif
+  for (const Bmx280ReadingCase &c : bmx280ReadingCases) {
+    // Given
+    BMx280::NativeTemperature = c.temperature;
+    BMx280::NativePressure = c.pressurePa;
+    BMx280::NativeHumidity = c.humidity;
+    CycleSpyHal spy;
+
+    // When
+    runCycle(&spy);
+
+    // Then: Lacrosse type 0x4 / Oregon BTHR918 (THGR228N with
+    // OREGON_NO_PRESSURE), hPa = Pa / 100 unrounded, the encoder rounds
+    std::vector<unsigned char> frame =
+        EnvironmentFrameOrders(false, c.temperature + TEMPERATURE_OFFSET,
+                               c.humiditySent, c.pressurePa / 100);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(ExpectedFrameCount(),
+                                  CountTransmissions(spy.Orders), c.id);
+    TEST_ASSERT_TRUE_MESSAGE(Contains(spy.Orders, frame), c.id);
+  }
+}
+#endif
+
 #if defined(ENVIRONMENT_PROTOCOL) && \
     (defined(BMX280_FITTED) || defined(USE_DS18B20))
 static const float NOT_SENT = NAN;
@@ -781,6 +841,8 @@ void setUp() {
 #if defined(BMX280_FITTED)
   BMx280::NativeFailuresBeforeId = 0;  // stub identifies itself by default
   BMx280::NativeTemperature = 0;
+  BMx280::NativePressure = 0;
+  BMx280::NativeHumidity = 0;
 #endif
 #if defined(USE_DS18B20)
   Ds18b20::NativeRaw = 0;
@@ -813,6 +875,9 @@ int main(int, char **) {
       Expect_sensor_identified_on_first_attempt_sends_the_environment_frame);
   RUN_TEST(Expect_sensor_identified_after_retries_within_100ms_sends_the_frame);
   RUN_TEST(Expect_sensor_never_identified_sends_no_environment_frame_but_x10);
+#endif
+#if defined(ENVIRONMENT_PROTOCOL) && defined(BMX280_FITTED)
+  RUN_TEST(Expect_bmx280_frame_carries_temperature_pressure_and_humidity);
 #endif
 #if defined(ENVIRONMENT_PROTOCOL) && \
     (defined(BMX280_FITTED) || defined(USE_DS18B20))
