@@ -29,7 +29,7 @@ Audited commit: 13fb1348c5673f41490e588dbb64747504d1f5af
    - **Problem:** integer division truncates toward zero: any reading from -0.94 °C to +0.94 °C gives 0, treated as an error, so no frame goes out, exactly at freezing. 2.9 °C is sent as 2.0 °C, and the 85 °C power-on value goes through.
    - **Fix:** no physical environment uses `USE_DS18B20` (only `native_cycle_ds18b20`): delete the path. Otherwise `Read()` returns a status and tenths (`temp * 10 / 16`).
    - **If we skip it:** the next DS18B20 board is silent every frosty night.
-   - **Status:** open: keep and fix (user decision 2026-12-15).
+   - **Status:** open: requirement [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) validated, implementation pending
 
 4. **BMP280 + Lacrosse sends an invalid frame type** (`lib/LacrosseWS7000/LacrosseWS7000.cpp`, `SendType`)
    - **What this is:** the frame type comes from the fields present: 1 (T), 3 (T+H), 7 (T+H+P), 8 (light).

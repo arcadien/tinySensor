@@ -338,15 +338,15 @@
 **Description:** On a build with a BME280 or BMP280 ([CONF-BUILD-002](configuration.md#conf-build-002)), each cycle reads the temperature (°C), the pressure in hPa (the sensor value in Pa divided by 100, not rounded: each encoder rounds it to its frame resolution) and, on a BME280, the humidity (%) from the sensor at I2C address 0x76, then puts the sensor to sleep.
 
 ### FUNC-SENSOR-002
-**Title:** DS18B20 temperature read on the 1-Wire bus on PA3, in whole °C
+**Title:** DS18B20 temperature read on the 1-Wire bus on PA3 at its 1/16 °C resolution; 0.0 °C is a reading, a failed read sends no environment frame
 
-**Status:** draft
+**Status:** validated
 
-**Dependencies:** —
+**Dependencies:** [CONF-BUILD-002](configuration.md#conf-build-002), [CONF-BUILD-016](configuration.md#conf-build-016), [FUNC-OREGON-005](#func-oregon-005), [FUNC-OREGON-006](#func-oregon-006), [FUNC-LACROSSE-004](#func-lacrosse-004)
 
-**Verification:** build — the AVR builds with `USE_DS18B20`; no sensor unit in service uses a DS18B20
+**Description:** On a build with a DS18B20, each cycle starts a conversion on the 1-Wire bus on PA3, waits 1 s and reads the temperature: the raw value in 1/16 °C divided by 16, not rounded. The environment frame rounds it to the tenth (halves away from zero) after adding `TEMPERATURE_OFFSET`. A read fails when the sensor gives no presence pulse, when the scratchpad CRC does not match, or when the whole scratchpad reads as zeros. The cycle then has no temperature and sends no environment frame. Reason: the readings around freezing matter most outdoors, so a failure must never be signalled by a temperature value.
 
-**Description:** On a build with a DS18B20, each cycle starts a conversion on the 1-Wire bus on PA3, waits 1 s and reads the result. The temperature in whole °C is the raw 1/16 °C value divided by 16. A result of 0 °C counts as a failed read, so a real 0 °C is lost too: the cycle then has no temperature and, with no other temperature source, sends no environment frame ([CONF-BUILD-002](configuration.md#conf-build-002)). Wrapper details: [TECH-SENSOR-001](technical.md#tech-sensor-001).
+**Examples:** raw 0 sends 0.0 °C; raw −8 sends −0.5 °C; raw 46 (2.875 °C) sends 2.9 °C; raw 401 (25.0625 °C) sends 25.1 °C; raw −162 (−10.125 °C) sends −10.1 °C; raw 4 (0.25 °C) sends 0.3 °C. With the probe unplugged (no presence pulse), no environment frame goes out and the X10 battery frame still does. Raw 1360 (85 °C, the power-on value) sends nothing ([FUNC-SENSOR-005](#func-sensor-005)).
 
 ### FUNC-SENSOR-003
 **Title:** BH1750 luminosity sent twice as a Lacrosse luminosity frame
