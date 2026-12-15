@@ -9,3 +9,6 @@ plan_files:
   - requirements/platform.md
   - audits/exclusions.yml
   - docs/architecture.md
+accepted_prefixes:
+  requirements/*.md: [req]
+  docs/architecture.md: [arch]
