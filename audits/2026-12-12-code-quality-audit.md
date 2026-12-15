@@ -36,7 +36,7 @@ Audited commit: 13fb1348c5673f41490e588dbb64747504d1f5af
    - **Problem:** a BMP280 gives temperature + pressure without humidity, `availableData = 5`: no match, the frame goes out as type 0xF and receivers drop it.
    - **Fix:** no physical environment uses `USE_BMP280`: delete the option (and its build variant in `check_sensor_selection.sh`), or reject the combination with `#error`.
    - **If we skip it:** the first Lacrosse BMP280 board sends frames nobody reads.
-   - **Status:** open: keep and fix (user decision 2026-12-15).
+   - **Status:** fixed, [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001): the audit misread the type bitmask; BMP280 already sends a temperature-only frame, the requirement text was corrected
 
 5. **Unused X10 API, tested for nothing** (`lib/x10/x10rf.cpp:83-250`)
    - **What this is:** the firmware only calls `RFXmeter(id, 0x00, value)`.
