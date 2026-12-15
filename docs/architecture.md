@@ -1,6 +1,6 @@
 # Architecture
 
-_Last updated: 2026-12-15 — [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) (DS18B20 read status and 1/16 °C value), [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) (BMP280 temperature only)_
+_Last updated: 2026-12-15 — [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) (DS18B20 read status and 1/16 °C value), [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) (BMP280 sends pressure and humidity 0 %)_
 
 Emitter firmware paths (`src/`, `include/`, `test/`, `platformio.ini`) are relative to `emitter/`; `lib/` is at the repository root, shared with `tinyDecoders/`.
 
@@ -114,7 +114,7 @@ Design choices:
   | `native_cycle_x10` | No environment protocol | base + `ANALOG1_X10_ID` |
   | `native_cycle_oregon_divider` | Oregon, battery divider, no pressure | base + `USE_OREGON`, `USE_BME280`, `OREGON_NO_PRESSURE`, `BATTERY_DIVIDER=2` |
 
-  Protocol envs also set a sensor flag: the native `BMx280` stub identifies itself and returns 0, which still counts as a present temperature, so an environment frame is emitted.
+  Protocol envs also set a sensor flag: the native `BMx280` stub identifies itself and returns 0, which still counts as a present temperature, so an environment frame is emitted (its pressure 0 is clamped by the encoders: 850 hPa Lacrosse, 795 hPa Oregon).
 - **Targets without a radio protocol** (`S_05`, `devmodule`) still read their environment sensor but only transmit X10 meters: this is intended (test modules).
 - Equivalence with the former `main.cpp` is checked by `test_environment`, which compares the HAL orders produced through `ApplyMeasurements()` with direct encoder calls.
 
@@ -248,7 +248,7 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [FUNC-BATTERY-001](../requirements/functional.md#func-battery-001) | `Hal` / `main.cpp` | ComputeVccMv reads internal 1.1 V ADC ref; calibrated constant supplied as INTERNAL_1v1 build flag |
 | [FUNC-BATTERY-002](../requirements/functional.md#func-battery-002) | `Hal` / `main.cpp` / `include/config.h` | batteryVoltageInMv = vccMv (BATTERY_IS_VCC) or ConvertAnalogValueToMv(GetRawBattery(), vccMv) × BATTERY_DIVIDER (default 1) |
 | [FUNC-BATTERY-003](../requirements/functional.md#func-battery-003) | `main.cpp` | lowBattery flag gates Oregon SetBatteryLow and suppresses all RFXmeter and luminosity transmissions |
-| [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) | `BMx280` | Wraps BMP280/BME280 at I2C 0x76; Begin/GetTemperature/GetPressure/GetHumidity/Shutdown interface; `ReadEnvironment` reads humidity and pressure only under `USE_BME280`, so a BMP280 gives a temperature-only frame (Lacrosse type 0x0, Oregon THN132N) |
+| [FUNC-SENSOR-001](../requirements/functional.md#func-sensor-001) | `BMx280` | Wraps BMP280/BME280 at I2C 0x76; Begin/GetTemperature/GetPressure/GetHumidity/Shutdown interface; `ReadEnvironment` reads temperature and pressure from either chip; humidity is read under `USE_BME280` and set to 0 under `USE_BMP280` alone, so both give the full frame (Lacrosse type 0x4, Oregon BTHR918) |
 | [FUNC-SENSOR-004](../requirements/functional.md#func-sensor-004) | `BMx280` / `main.cpp` | `Begin()` true only on chip ID 0x58/0x60; ReadEnvironment retries it with hal->Delay30ms() for at most 120 ms after PowerOnSensors, else no BMx280 field present (no environment frame when it gives the temperature) |
 | [FUNC-SENSOR-005](../requirements/functional.md#func-sensor-005) | `main.cpp` | ReadEnvironment stores the temperature (sensor + TEMPERATURE_OFFSET, BMx280 or DS18B20) only within −20.0…+50.0 °C inclusive; out of range it stays absent, so no environment frame (Oregon or Lacrosse); X10 and luminosity unchanged |
 | [FUNC-SENSOR-002](../requirements/functional.md#func-sensor-002) | `Ds18b20` | ds18b20convert + ds18b20read on PA3; read status (no presence pulse, CRC mismatch, all-zero scratchpad = failure) kept apart from the value; raw / 16 = temperature in °C, unrounded, the encoder rounds after the offset; accessed only through Ds18b20 wrapper |
@@ -258,7 +258,7 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [FUNC-ANALOG-001](../requirements/functional.md#func-analog-001) | `Hal` / `main.cpp` | GetRawAnalogSensor() reads PA0; ConvertAnalogValueToMv converts to mV using vccMv from [FUNC-BATTERY-001](../requirements/functional.md#func-battery-001) |
 | [FUNC-MAIN-001](../requirements/functional.md#func-main-001) | `main.cpp` | Environment frame sent twice per cycle; radio low between the copies for at least one frame length (Oregon ≥ 246 ms, the longest Oregon frame; THGR228N ~197 ms; Lacrosse ≥ 98 ms); X10 and luminosity frames unchanged |
 | [CONF-BUILD-001](../requirements/configuration.md#conf-build-001) | `EnvironmentEncoder.h` / `main.cpp` / `platformio.ini` | At most one of USE_OREGON / USE_LACROSSE; neither → no EnvironmentEncoder (HAS_ENVIRONMENT_ENCODER unset), no environment frame; both → #error |
-| [CONF-BUILD-002](../requirements/configuration.md#conf-build-002) | `main.cpp` / `include/config.h` | USE_BMP280/BME280 → BMx280 (BME280 adds humidity/pressure, wins if both); USE_DS18B20 → Ds18b20, overrides BMx280 temperature when combined; no temperature sensor → no environment frame; USE_BH1750 independent of temperature sensor and protocol; USE_I2C auto-derived |
+| [CONF-BUILD-002](../requirements/configuration.md#conf-build-002) | `main.cpp` / `include/config.h` | USE_BMP280/BME280 → BMx280 temperature + pressure (BME280 adds humidity, wins if both; BMP280 humidity 0); USE_DS18B20 → Ds18b20, overrides BMx280 temperature when combined; no temperature sensor → no environment frame; USE_BH1750 independent of temperature sensor and protocol; USE_I2C auto-derived |
 | [CONF-BUILD-003](../requirements/configuration.md#conf-build-003) | `EnvironmentEncoder.h` / `platformio.ini` | OREGON_CHANNEL (1–3) and OREGON_RCODE (0x00–0xFF) applied to OregonV3 by ConfigureEncoder() |
 | [CONF-BUILD-004](../requirements/configuration.md#conf-build-004) | `config.h` / `EnvironmentEncoder.h` / `main.cpp` / `platformio.ini` | LACROSSE_ID applied to the Lacrosse environment encoder and to the luminosity encoder; USE_LACROSSE or USE_BH1750 without LACROSSE_ID → #error |
 | [CONF-BUILD-005](../requirements/configuration.md#conf-build-005) | `Hal` / `platformio.ini` | INTERNAL_1v1 (mV) chip-calibrated constant consumed by Hal::ComputeVccMv() |
@@ -270,7 +270,7 @@ Every physical board is a separate PlatformIO environment with its own `build_fl
 | [CONF-BUILD-010](../requirements/configuration.md#conf-build-010) | `main.cpp` / `platformio.ini` | BATTERY_IS_VCC skips GetRawBattery(); batteryVoltageInMv = vccMv directly |
 | [CONF-BUILD-011](../requirements/configuration.md#conf-build-011) | `platformio.ini` | USE_CHARGE_PUMP is an informational flag only; no firmware branch depends on it |
 | [CONF-BUILD-012](../requirements/configuration.md#conf-build-012) | `main.cpp` / `include/config.h` / `platformio.ini` | BATTERY_DIVIDER (default 1) scales the PA1 reading; ignored with BATTERY_IS_VCC |
-| [CONF-BUILD-013](../requirements/configuration.md#conf-build-013) | `main.cpp` / `EnvironmentEncoder.h` / `platformio.ini` | OREGON_NO_PRESSURE: ReadEnvironment stores no pressure, OregonV3 sends THGR228N; without USE_OREGON → #error |
+| [CONF-BUILD-013](../requirements/configuration.md#conf-build-013) | `main.cpp` / `EnvironmentEncoder.h` / `platformio.ini` | OREGON_NO_PRESSURE: ReadEnvironment stores no pressure, OregonV3 sends THGR228N; without USE_OREGON, or with USE_BMP280 and no USE_BME280 → #error in `config.h` |
 | [CONF-BUILD-014](../requirements/configuration.md#conf-build-014) | `platformio.ini` / `docs/environments.md` | `[env:mushroom]` in default_envs: Oregon ch 3 / 0x3C, BME280 without pressure, BATTERY_DIVIDER=2, TEMPERATURE_OFFSET=0.9, X10 meter 7, 3000 mV, 43.0 s period (bench-calibrated `SLEEP_TIME_MS`, [CONF-BUILD-017](../requirements/configuration.md#conf-build-017)) |
 | [CONF-BUILD-016](../requirements/configuration.md#conf-build-016) | `main.cpp` / `include/config.h` / `platformio.ini` | TEMPERATURE_OFFSET (°C, default 0) added in ReadEnvironment to a present temperature (BMx280 or DS18B20), before ApplyMeasurements; humidity, pressure, luminosity, X10 untouched |
 | [PLAT-WATCHDOG-001](../requirements/platform.md#plat-watchdog-001) | `Attiny84aHal` | Watchdog in WDE + WDIE mode (constructor and `SetWatchdog`); `MCUSR` cleared first in the constructor; `WATCHDOG_vect` re-arms WDIE only while `sleeping` (set around `sleep_cpu()`), so an awake hang resets the chip 8 to 16 s after the wake (*Watchdog sleep*) |
