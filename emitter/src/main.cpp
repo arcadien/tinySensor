@@ -102,9 +102,11 @@ static Measurements ReadEnvironment(Hal *hal) {
     SetPlausibleTemperature(m, bmx280.GetTemperature() + TEMPERATURE_OFFSET);
 #if defined(USE_BME280)
     m.SetHumidity(bmx280.GetHumidity());
+#else
+    m.SetHumidity(0);  // FUNC-SENSOR-001: a BMP280 has no humidity sensor
+#endif
 #if !defined(OREGON_NO_PRESSURE)  // CONF-BUILD-013: THGR228N frame
     m.SetPressure(bmx280.GetPressure() / 100);
-#endif
 #endif
     bmx280.Shutdown();
   }

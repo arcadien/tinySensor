@@ -26,6 +26,9 @@ class BMx280 {
   static inline int NativeFailuresBeforeId = 0;
   // Test hook: temperature reading in °C.
   static inline float NativeTemperature = 0;
+  // Test hooks: pressure in Pa, humidity in %.
+  static inline float NativePressure = 0;
+  static inline float NativeHumidity = 0;
   bool Begin() {
     if (NativeFailuresBeforeId == 0)
       return true;
@@ -34,8 +37,8 @@ class BMx280 {
     return false;
   }
   float GetTemperature() { return NativeTemperature; }
-  float GetPressure() { return 0; }
-  float GetHumidity() { return 0; }
+  float GetPressure() { return NativePressure; }
+  float GetHumidity() { return NativeHumidity; }
   void Shutdown() {}
 #endif
 };
