@@ -103,7 +103,7 @@ static LacrosseDecoder lacrosse(uint8_t address, uint8_t fields,
 static X10Decoder x10(uint8_t address, uint32_t value) {
   x10rf encoder(&TestHal, 1);
   TestHal.ClearOrders();
-  encoder.RFXmeter(address, 0, value);
+  encoder.RFXmeter(address, value);
   return decoded<X10Decoder>(OrdersToPulses(TestHal.Orders));
 }
 

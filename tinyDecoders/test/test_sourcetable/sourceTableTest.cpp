@@ -107,7 +107,7 @@ static void transmit(SourceTable &table, const Transmission &t,
   } else {
     x10rf encoder(&TestHal, 1);
     TestHal.ClearOrders();
-    encoder.RFXmeter(t.id, 0, t.value);
+    encoder.RFXmeter(t.id, t.value);
     receive<X10Decoder>(table, nowSeconds);
   }
 }

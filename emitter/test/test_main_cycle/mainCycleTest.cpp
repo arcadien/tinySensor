@@ -273,14 +273,13 @@ static std::vector<unsigned char> ReferenceCycleOrders() {
   batteryMv *= BATTERY_DIVIDER;  // FUNC-BATTERY-002: PA1 reads battery / ratio
 #endif
 #endif
-  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, 0x00,
-               ConversionTools::dec16ToHex(batteryMv));
+  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, ConversionTools::dec16ToHex(batteryMv));
   AppendFrame(expected, ref);
 
 #if defined(ANALOG1_X10_ID)
   uint16_t analogMv =
       ref.ConvertAnalogValueToMv(ref.GetRawAnalogSensor(), vccMv);
-  x10.RFXmeter(ANALOG1_X10_ID, 0x00, ConversionTools::dec16ToHex(analogMv));
+  x10.RFXmeter(ANALOG1_X10_ID, ConversionTools::dec16ToHex(analogMv));
   AppendFrame(expected, ref);
 #endif
 
@@ -321,8 +320,7 @@ static std::vector<unsigned char> BatteryFrameOrders() {
   uint16_t batteryMv =
       ref.ConvertAnalogValueToMv(ref.GetRawBattery(), vccMv) * BATTERY_DIVIDER;
 #endif
-  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, 0x00,
-               ConversionTools::dec16ToHex(batteryMv));
+  x10.RFXmeter(BATTERY_VOLTAGE_X10_ID, ConversionTools::dec16ToHex(batteryMv));
   return ref.Orders;
 }
 
