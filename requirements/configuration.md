@@ -125,7 +125,7 @@
 
 **Dependencies:** [CONF-BUILD-001](#conf-build-001), [CONF-BUILD-002](#conf-build-002), [FUNC-OREGON-012](functional.md#func-oregon-012)
 
-**Description:** With `OREGON_NO_PRESSURE`, a BME280 board drops the pressure reading. It sends a THGR228N temperature-and-humidity frame, like the commercial outdoor sensors, instead of a BTHR918 frame. Setting the flag on a build without the Oregon protocol fails at compile time.
+**Description:** With `OREGON_NO_PRESSURE`, a BME280 board drops the pressure reading. It sends a THGR228N temperature-and-humidity frame, like the commercial outdoor sensors, instead of a BTHR918 frame. Setting the flag on a build without the Oregon protocol fails at compile time. Setting it on a BMP280 build (`USE_BMP280` without `USE_BME280`) fails at compile time: that board would send no pressure and a made-up humidity.
 
 ### CONF-BUILD-014
 **Title:** `mushroom` environment builds the 18650-powered BME280 Oregon sensor in the mushroom enclosure
