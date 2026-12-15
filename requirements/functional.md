@@ -329,15 +329,15 @@
 **Description:** The battery is low when its voltage is below the build's threshold ([CONF-BUILD-007](configuration.md#conf-build-007)). Then the battery and analog X10 meter frames and the luminosity frames ([FUNC-SENSOR-003](#func-sensor-003)) are not sent, and Oregon frames carry the battery-low flag ([FUNC-OREGON-011](#func-oregon-011)). The environment frame is still sent; a Lacrosse frame has no battery-low flag, so it is unchanged.
 
 ### FUNC-SENSOR-001
-**Title:** Temperature, humidity and pressure read from a BME280, temperature only from a BMP280, at I2C address 0x76
+**Title:** Temperature and pressure read from a BMP280 or BME280 at I2C address 0x76, humidity from a BME280 only; a BMP280 sends a humidity of 0 %
 
 **Status:** validated
 
 **Dependencies:** —
 
-**Description:** On a build with a BME280 or BMP280 ([CONF-BUILD-002](configuration.md#conf-build-002)), each cycle reads from the sensor at I2C address 0x76 the temperature (°C). On a BME280 it also reads the humidity (%) and the pressure in hPa: the sensor value in Pa divided by 100, not rounded, since each encoder rounds it to its frame resolution. It then puts the sensor to sleep. A BMP280 board sends a temperature-only environment frame: Lacrosse type 0x0, Oregon THN132N. Reason: neither protocol has a temperature-and-pressure frame. Receivers drop a Lacrosse frame of unknown type, and a made-up humidity would be stored as a real one.
+**Description:** On a build with a BME280 or BMP280 ([CONF-BUILD-002](configuration.md#conf-build-002)), each cycle reads from the sensor at I2C address 0x76 the temperature (°C) and the pressure (hPa: the Pa value divided by 100, not rounded, since each encoder rounds it), then puts the sensor to sleep. A BME280 also gives the humidity (%); a BMP280 has none, so its frame carries a humidity of 0 %. Reason: pressure is the useful value of a BMP280, and both protocols carry pressure only in a frame with a humidity field. Receivers store that 0 % as a reading; this is accepted.
 
-**Examples:** a BMP280 at 21.3 °C and 1013 hPa sends Lacrosse type 0x0 with 21.3 °C, or Oregon THN132N with 21.3 °C. A BME280 sends Lacrosse type 0x4 with temperature, humidity and pressure.
+**Examples:** a BMP280 at 21.3 °C and 1013.4 hPa sends Lacrosse type 0x4 with 21.3 °C, 0.0 % and 1013.4 hPa, or Oregon BTHR918 with 21.3 °C, 0 % and 1013 hPa. A BME280 at 55 % sends the same frames with 55 %.
 
 ### FUNC-SENSOR-002
 **Title:** DS18B20 temperature read on the 1-Wire bus on PA3 at its 1/16 °C resolution; 0.0 °C is a reading, a failed read sends no environment frame
