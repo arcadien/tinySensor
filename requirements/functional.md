@@ -268,7 +268,7 @@
 ### FUNC-X10-004
 **Title:** X10 security frame with a single parity bit
 
-**Status:** validated
+**Status:** deprecated
 
 **Dependencies:** —
 
