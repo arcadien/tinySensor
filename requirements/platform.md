@@ -187,3 +187,18 @@
 **derives_from:** [TECH-MAIN-001](technical.md#tech-main-001)
 
 **Description:** The awake part of a cycle runs from a wake or a reset to the next power-down sleep: sensor power-on, measurements, transmissions, sensor power-off. When it is not over one period of the 8-second hardware watchdog after it starts, the watchdog resets the chip no later than two periods after that start. After the reset the chip starts from its reset state ([PLAT-POWER-008](#plat-power-008)) and runs a normal cycle, without waiting first. A sleep period never causes a reset, and sleep durations are unchanged ([PLAT-POWER-001](#plat-power-001), [CONF-BUILD-017](configuration.md#conf-build-017)). Reason: if a sensor bus line is held low (bad contact, broken pull-up, moisture), the cycle can wait forever. Without a reset, the probe stays silent until its battery is disconnected. A normal awake part lasts well under 8 s, so a healthy cycle never triggers the reset.
+
+---
+
+### PLAT-ADC-001
+**Title:** The emitter ADC is clocked between 50 and 200 kHz
+
+**Status:** validated
+
+**Dependencies:** [PLAT-POWER-005](#plat-power-005)
+
+**derives_from:** [FUNC-BATTERY-001](functional.md#func-battery-001)
+
+**Verification:** build — compilation fails when the ADC clock derived from the CPU clock is outside 50–200 kHz
+
+**Description:** Every ADC conversion of the emitter (internal 1.1 V reference, PA1, PA0) runs with an ADC clock between 50 and 200 kHz. Reason: the ATtiny84A datasheet requires this range for the full 10-bit resolution, on which the battery and analog voltages depend. Example: at the 1 MHz CPU clock, a division by 8 gives 125 kHz.
