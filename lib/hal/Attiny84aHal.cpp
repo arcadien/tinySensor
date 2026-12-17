@@ -170,9 +170,6 @@ Attiny84aHal::Attiny84aHal() {
 
   UseLessPowerAsPossible();
 
-  // ADC sampling time setup
-  ADCSRA = _BV(ADPS0) | _BV(ADPS1) | _BV(ADPS2);
-
   // set output pins
   DDRB |= _BV(TX_RADIO_PIN);
   DDRB |= _BV(LED_PIN);
@@ -282,9 +279,14 @@ void Attiny84aHal::DelayX10Gap() {
   _delay_us(X10_GAP_US);
 }
 
+// PLAT-ADC-001: range for the full 10-bit resolution (datasheet 16.5)
+static_assert(F_CPU / 8 >= 50000 && F_CPU / 8 <= 200000,
+              "ADC clock (F_CPU / 8) must be 50-200 kHz");
+
 static uint16_t AdcRead(uint8_t admux) {
   PRR &= ~_BV(PRADC);
-  ADCSRA |= _BV(ADEN);
+  // ADCSRA ignores writes while PRADC is set: select F_CPU / 8 here
+  ADCSRA = _BV(ADEN) | _BV(ADPS1) | _BV(ADPS0);
   ADMUX = admux;
   _delay_ms(2);
 
