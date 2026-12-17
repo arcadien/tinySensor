@@ -55,13 +55,14 @@ static void UseLessPowerAsPossible() {
   // no timer1
   PRR |= _BV(PRTIM1);
 
+  // better, but not easy to invert for VCC sensing
+  // digital buffers; PA5 (MISO) has no pull-up and would float while awake
+  // before PRADC: ADC registers may ignore writes once it is set
+  DIDR0 |= _BV(ADC5D) | _BV(ADC2D) | _BV(ADC1D);
+
   // no analog p. 129, 146, 131
   ADCSRA = 0;
   PRR |= _BV(PRADC);
-
-  // better, but not easy to invert for VCC sensing
-  // digital buffers; PA5 (MISO) has no pull-up and would float while awake
-  DIDR0 |= _BV(ADC5D) | _BV(ADC2D) | _BV(ADC1D);
 }
 
 // n power-down sleeps, each ended by one watchdog interrupt
