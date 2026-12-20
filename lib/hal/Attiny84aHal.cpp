@@ -55,13 +55,14 @@ static void UseLessPowerAsPossible() {
   // no timer1
   PRR |= _BV(PRTIM1);
 
+  // better, but not easy to invert for VCC sensing
+  // digital buffers; PA5 (MISO) has no pull-up and would float while awake
+  // before PRADC: ADC registers may ignore writes once it is set
+  DIDR0 |= _BV(ADC5D) | _BV(ADC2D) | _BV(ADC1D);
+
   // no analog p. 129, 146, 131
   ADCSRA = 0;
   PRR |= _BV(PRADC);
-
-  // better, but not easy to invert for VCC sensing
-  // digital buffers; PA5 (MISO) has no pull-up and would float while awake
-  DIDR0 |= _BV(ADC5D) | _BV(ADC2D) | _BV(ADC1D);
 }
 
 // n power-down sleeps, each ended by one watchdog interrupt
@@ -169,9 +170,6 @@ Attiny84aHal::Attiny84aHal() {
   _WD_CONTROL_REG = _BV(WDE) | _BV(WDIE) | _BV(WDP3) | _BV(WDP0);
 
   UseLessPowerAsPossible();
-
-  // ADC sampling time setup
-  ADCSRA = _BV(ADPS0) | _BV(ADPS1) | _BV(ADPS2);
 
   // set output pins
   DDRB |= _BV(TX_RADIO_PIN);
@@ -282,9 +280,14 @@ void Attiny84aHal::DelayX10Gap() {
   _delay_us(X10_GAP_US);
 }
 
+// PLAT-ADC-001: range for the full 10-bit resolution (datasheet 16.5)
+static_assert(F_CPU / 8 >= 50000 && F_CPU / 8 <= 200000,
+              "ADC clock (F_CPU / 8) must be 50-200 kHz");
+
 static uint16_t AdcRead(uint8_t admux) {
   PRR &= ~_BV(PRADC);
-  ADCSRA |= _BV(ADEN);
+  // ADCSRA ignores writes while PRADC is set: select F_CPU / 8 here
+  ADCSRA = _BV(ADEN) | _BV(ADPS1) | _BV(ADPS0);
   ADMUX = admux;
   _delay_ms(2);
 
