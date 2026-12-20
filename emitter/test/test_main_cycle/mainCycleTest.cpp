@@ -29,6 +29,7 @@
  */
 
 #include <TestHal.h>
+#include <WatchdogSleep.h>
 #include <config.h>
 #include <conversionTools.h>
 #include <main.h>
@@ -110,6 +111,13 @@
 // this fallback only keeps the reference buildable before it does.
 #if !defined(TEMPERATURE_OFFSET)
 #define TEMPERATURE_OFFSET 0
+#endif
+
+// CONF-BUILD-018: built by test/build_variants/check_sensor_selection.sh. The
+// incomplete flag combinations must fail on the config.h #error, not here.
+#if defined(SLEEP_DRIFT_PPM) && defined(SLEEP_TIME_MS) && \
+    defined(SLEEP_REFERENCE_TEMPERATURE)
+#define SLEEP_CORRECTED
 #endif
 
 // Recorded by TestHal_::Init() (TECH-HAL-006).
@@ -361,6 +369,7 @@ void Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last() {
 
 // @req CONF-BUILD-017 (SLEEP_TIME_MS set: HibernateMs, not Hibernate)
 // @req CONF-BUILD-006 (otherwise Hibernate(SLEEP_TIME_IN_SECONDS))
+// @req CONF-BUILD-018 (without SLEEP_DRIFT_PPM: exactly SLEEP_TIME_MS)
 void Expect_cycle_sleeps_SLEEP_TIME_MS_when_set_else_SLEEP_TIME_IN_SECONDS() {
   // Given
   CycleSpyHal spy;
@@ -372,7 +381,9 @@ void Expect_cycle_sleeps_SLEEP_TIME_MS_when_set_else_SLEEP_TIME_IN_SECONDS() {
 #if defined(SLEEP_TIME_MS)
   TEST_ASSERT_EQUAL_INT(0, spy.hibernateCalls);
   TEST_ASSERT_EQUAL_INT(1, spy.hibernateMsCalls);
+#if !defined(SLEEP_CORRECTED)  // corrected value: CONF-BUILD-018 tests
   TEST_ASSERT_EQUAL_UINT32(SLEEP_TIME_MS, spy.hibernateMs);
+#endif
 #else
   TEST_ASSERT_EQUAL_INT(0, spy.hibernateMsCalls);
   TEST_ASSERT_EQUAL_INT(1, spy.hibernateCalls);
@@ -835,6 +846,136 @@ void Expect_ds18b20_read_at_1_16_and_failed_read_sends_no_frame() {
 #endif
 #endif
 
+#if defined(SLEEP_CORRECTED)
+/*
+ * runCycle keeps the rounding carry and the last valid temperature from one
+ * cycle, and one test, to the next. Only the test of the cycles before the
+ * first valid temperature depends on the order: main() runs it first. The
+ * others accept any carry (at most half a step): each sleep is within 1 step
+ * of the exact value, and so is the sum of many.
+ */
+
+// Makes the next cycles read `celsius` after TEMPERATURE_OFFSET; returns the
+// value really given (the DS18B20 reads in 1/16 °C).
+static float InjectCorrectedTemperature(float celsius) {
+#if defined(USE_DS18B20)
+  float raw = std::round((celsius - TEMPERATURE_OFFSET) * 16);
+  InjectTemperatureReading(raw);
+  return raw / 16 + TEMPERATURE_OFFSET;
+#else
+  BMx280::NativeFailuresBeforeId = 0;
+  InjectTemperatureReading(celsius - TEMPERATURE_OFFSET);
+  return celsius;
+#endif
+}
+
+static void InjectMissingSensor() {
+#if defined(USE_DS18B20)
+  Ds18b20::NativeReadOk = false;
+#else
+  BMx280::NativeFailuresBeforeId = -1;
+#endif
+}
+
+// Sensor fault (FUNC-SENSOR-005): read, but out of range once corrected.
+static void InjectOutOfRangeTemperature() {
+  InjectCorrectedTemperature(50.3f);
+}
+
+struct NoTemperatureCase {
+  const char *id;
+  void (*inject)();
+};
+
+static const NoTemperatureCase noTemperatureCases[] = {
+    {"sensor-missing", InjectMissingSensor},
+    {"temperature-out-of-range", InjectOutOfRangeTemperature},
+};
+
+// Real length in 16 ms steps of the sleep one cycle asks for (8 s = 512).
+static uint32_t SleepStepsOfOneCycle() {
+  CycleSpyHal spy;
+  runCycle(&spy);
+  uint16_t counts[WATCHDOG_STEP_COUNT];
+  SplitWatchdogSleep(spy.hibernateMs, counts);
+  uint32_t steps = 0;
+  for (int i = 0; i < WATCHDOG_STEP_COUNT; i++) {
+    steps += (uint32_t)counts[i] * (512 >> i);
+  }
+  return steps;
+}
+
+// Runs 200 cycles and checks their sleeps against the exact correction.
+static void AssertSleepsCorrectedFor(float celsius, const char *id) {
+  const int cycles = 200;
+  const double exact =
+      2580 * (1 - SLEEP_DRIFT_PPM * 1e-6 *
+                      (celsius - (double)SLEEP_REFERENCE_TEMPERATURE));
+  double total = 0;
+  for (int i = 0; i < cycles; i++) {
+    uint32_t steps = SleepStepsOfOneCycle();
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.01f, (float)exact, (float)steps, id);
+    total += steps;
+  }
+  TEST_ASSERT_TRUE_MESSAGE(std::fabs(total - cycles * exact) < 1.01, id);
+}
+
+// Must run before any other test: needs a runCycle without temperature yet.
+// @req CONF-BUILD-018
+void Expect_sleep_not_corrected_before_the_first_valid_temperature() {
+  for (const NoTemperatureCase &c : noTemperatureCases) {
+    // Given
+    c.inject();
+    CycleSpyHal spy;
+
+    // When
+    runCycle(&spy);
+
+    // Then
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(SLEEP_TIME_MS, spy.hibernateMs, c.id);
+  }
+}
+
+struct SleepTemperatureCase {
+  const char *id;
+  float celsius;  // after TEMPERATURE_OFFSET
+};
+
+// Far apart in a row, so a correction late by one cycle fails.
+static const SleepTemperatureCase sleepTemperatureCases[] = {
+    {"17.7C-2584-steps", 17.7f},
+    {"22.7C-2577.3-steps", 22.7f},
+    {"0C-2607.7-steps", 0.0f},
+    {"20.7C-reference-2580-steps", 20.7f},
+};
+
+// @req CONF-BUILD-018
+void Expect_sleep_follows_the_temperature_measured_in_the_same_cycle() {
+  for (const SleepTemperatureCase &c : sleepTemperatureCases) {
+    // Given
+    float celsius = InjectCorrectedTemperature(c.celsius);
+
+    // When / Then
+    AssertSleepsCorrectedFor(celsius, c.id);
+  }
+}
+
+// @req CONF-BUILD-018
+void Expect_cycle_without_temperature_sleeps_for_the_last_valid_one() {
+  for (const NoTemperatureCase &c : noTemperatureCases) {
+    // Given: 10 °C then 30 °C measured, then no valid temperature
+    InjectCorrectedTemperature(10.0f);
+    SleepStepsOfOneCycle();
+    float last = InjectCorrectedTemperature(30.0f);
+    SleepStepsOfOneCycle();
+    c.inject();
+
+    // When / Then
+    AssertSleepsCorrectedFor(last, c.id);
+  }
+}
+#endif
+
 void setUp() {
 #if defined(BMX280_FITTED)
   BMx280::NativeFailuresBeforeId = 0;  // stub identifies itself by default
@@ -851,6 +992,12 @@ void tearDown() {}
 
 int main(int, char **) {
   UNITY_BEGIN();
+#if defined(SLEEP_CORRECTED)
+  // first: runCycle keeps the last valid temperature across tests
+  RUN_TEST(Expect_sleep_not_corrected_before_the_first_valid_temperature);
+  RUN_TEST(Expect_sleep_follows_the_temperature_measured_in_the_same_cycle);
+  RUN_TEST(Expect_cycle_without_temperature_sleeps_for_the_last_valid_one);
+#endif
   RUN_TEST(
       Expect_cycle_powers_sensors_first_then_powers_off_and_hibernates_last);
   RUN_TEST(
