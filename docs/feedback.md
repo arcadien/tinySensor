@@ -105,3 +105,18 @@ Requirements: [FUNC-OREGON-004](../requirements/functional.md#func-oregon-004),
 [FUNC-OREGON-017](../requirements/functional.md#func-oregon-017),
 [CONF-BUILD-014](../requirements/configuration.md#conf-build-014),
 [CONF-BUILD-017](../requirements/configuration.md#conf-build-017)
+
+## 2026-12-20 — Mushroom period follows the temperature: 518 ppm/°C
+
+- The RAR502 still loses the mushroom (firmware 4c0c807). Period computed from the Home Assistant reception times,
+  2026-12-10 to 12-20: 19 485 X10 frames, 245 one-hour regressions, indoors at 16.6–21 °C, on battery.
+- Period = 43.000 s at 20.7 °C, +22.3 ms/°C (518 ppm/°C), correlation 0.998; median 42.931 s, range 42.903–43.001 s.
+  No visible effect of the battery voltage (the buck-boost holds VCC). The temperature includes `TEMPERATURE_OFFSET=0.9`.
+- At the median the 2 s tolerance of the base is used up in about 21 min, which matches the bench run of 2026-12-02.
+- Simulation on the last 5 days, law fitted on the first 5, base losing the channel at 2 s of cumulated drift:
+  about 65 losses per day uncorrected, 12 with `SLEEP_TIME_MS` recalibrated, 0.4 with the sleep corrected for temperature.
+- Not measured: the law outside 16–21 °C (winter outdoors), and the corrected firmware on the board.
+
+Requirements: [CONF-BUILD-014](../requirements/configuration.md#conf-build-014),
+[CONF-BUILD-017](../requirements/configuration.md#conf-build-017),
+[CONF-BUILD-018](../requirements/configuration.md#conf-build-018)
