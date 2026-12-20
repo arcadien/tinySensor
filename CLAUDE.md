@@ -112,6 +112,8 @@ find emitter/src emitter/include emitter/test lib tinyDecoders -path '*/.pio' -p
 | `USE_SWITCHED_5V` | PB2 (J8) drives a PNP that powers an off-board 5 V module during measurements (LM35 variant, `hardware/tinysensor/VARIANTE_LM35.md`, PLAT-POWER-006) |
 | `SLEEP_TIME_IN_SECONDS` | Hibernate duration between measurements |
 | `SLEEP_TIME_MS` | Hibernate in nominal watchdog ms, 16 ms resolution; overrides `SLEEP_TIME_IN_SECONDS` (bench-calibrated, CONF-BUILD-017) |
+| `SLEEP_DRIFT_PPM` | Lengthening of the watchdog period in ppm/°C; corrects each sleep for the measured temperature (requires the two flags `SLEEP_TIME_MS` and `SLEEP_REFERENCE_TEMPERATURE`, CONF-BUILD-018) |
+| `SLEEP_REFERENCE_TEMPERATURE` | Temperature in °C at which `SLEEP_TIME_MS` was calibrated (CONF-BUILD-018) |
 | `BATTERY_VOLTAGE_X10_ID` / `ANALOG1_X10_ID` | X10 meter IDs for reporting |
 
 ## Hardware Conventions
