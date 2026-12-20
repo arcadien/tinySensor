@@ -22,6 +22,10 @@
 #include <main.h>
 #include <Measurements.h>
 
+#if defined(SLEEP_DRIFT_PPM)
+#include <WatchdogSleep.h>
+#endif
+
 #if defined(USE_LACROSSE) or defined(USE_OREGON)
 #include <EnvironmentEncoder.h>
 #define HAS_ENVIRONMENT_ENCODER
@@ -209,7 +213,17 @@ void runCycle(Hal *hal) {
   (void)lowBattery;    // unused without any transmitted output
   (void)measurements;  // unused without any transmitted output
   hal->PowerOffSensors();
-#if defined(SLEEP_TIME_MS)
+#if defined(SLEEP_DRIFT_PPM)
+  // CONF-BUILD-018: kept across cycles; no correction until a temperature
+  static float carry = 0;
+  static float degreesAboveReference = 0;
+  if (measurements.Has(Measurements::TEMPERATURE)) {
+    degreesAboveReference =
+        measurements.temperature - SLEEP_REFERENCE_TEMPERATURE;
+  }
+  hal->HibernateMs(CompensateSleepMs(SLEEP_TIME_MS, SLEEP_DRIFT_PPM,
+                                     degreesAboveReference, carry));
+#elif defined(SLEEP_TIME_MS)
   hal->HibernateMs(SLEEP_TIME_MS);  // CONF-BUILD-017
 #else
   hal->Hibernate((uint16_t)SLEEP_TIME_IN_SECONDS);

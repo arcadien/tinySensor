@@ -46,6 +46,14 @@
 #error "CONF-BUILD-013: OREGON_NO_PRESSURE requires a BME280 (not a BMP280)"
 #endif
 
+#if defined(SLEEP_DRIFT_PPM) && !defined(SLEEP_TIME_MS)
+#error "CONF-BUILD-018: SLEEP_DRIFT_PPM requires SLEEP_TIME_MS"
+#endif
+
+#if defined(SLEEP_DRIFT_PPM) && !defined(SLEEP_REFERENCE_TEMPERATURE)
+#error "CONF-BUILD-018: SLEEP_DRIFT_PPM requires SLEEP_REFERENCE_TEMPERATURE"
+#endif
+
 #if !defined(USE_I2C) and \
     (defined(USE_BMP280) or defined(USE_BME280) or defined(USE_BH1750))
 #define USE_I2C
