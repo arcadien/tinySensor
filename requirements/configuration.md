@@ -169,6 +169,17 @@
 
 **Description:** An environment can set the sleep between two cycles with `SLEEP_TIME_MS`, in nominal watchdog milliseconds, resolved to 16 ms; it takes precedence over `SLEEP_TIME_IN_SECONDS`. Reason: the watchdog runs at a board-specific rate, so matching an Oregon channel period needs a bench-calibrated value finer than 8 s. Example: `SLEEP_TIME_MS=40250` sleeps five 8 s periods then one 250 ms period.
 
+### CONF-BUILD-018
+**Title:** The sleep time is corrected for the watchdog's temperature drift
+
+**Status:** validated
+
+**Dependencies:** [CONF-BUILD-016](#conf-build-016), [CONF-BUILD-017](#conf-build-017), [FUNC-SENSOR-005](functional.md#func-sensor-005)
+
+**Description:** An environment that sets `SLEEP_TIME_MS` can also set `SLEEP_DRIFT_PPM`, the lengthening of its watchdog period in ppm per °C, and `SLEEP_REFERENCE_TEMPERATURE`, the temperature in °C at which `SLEEP_TIME_MS` was calibrated. Each sleep is then shortened by that drift above the reference and lengthened below it, using the temperature measured in the same cycle, after `TEMPERATURE_OFFSET`. The part of the correction finer than the 16 ms resolution is carried over to the next sleeps, so the mean sleep has no rounding bias. The correction counts the real length of each watchdog step (the 8 s step lasts 512 times the 16 ms step), not its rounded name. When a cycle has no valid temperature, the last valid one is used; before the first one, the sleep is not corrected. Without `SLEEP_DRIFT_PPM`, sleeps are unchanged. Setting it without `SLEEP_TIME_MS` or without `SLEEP_REFERENCE_TEMPERATURE` fails at compile time. Reason: a base station tracks each channel on a fixed period and loses an emitter that drifts by about 2 s in total, which an uncorrected watchdog does within tens of minutes when the temperature moves by a few °C.
+
+**Examples:** with `SLEEP_TIME_MS=40314` (2580 steps of 16 ms), `SLEEP_DRIFT_PPM=518` and `SLEEP_REFERENCE_TEMPERATURE=20.7`: at 20.7 °C, 2580 steps; at 17.7 °C, 2584 steps; at 22.7 °C, 2577 or 2578 steps, 2577.3 on average.
+
 ### CONF-DECODE-002
 **Title:** CI and pre-commit cover tinyDecoders: lint, native tests and the promini and promicro builds
 
