@@ -1,6 +1,6 @@
 // tinyDecoders receiver "tree stump" enclosure: same electronics, wiring, screws and bottom plate
 // as the desk enclosure (../receiver/receiver.scad), screen in a knot on the side of the stump.
-// Units: mm. Shell: wood fill, 0.6 nozzle. Plate: PLA/PETG (the desk plate, unchanged).
+// Units: mm. Shell: wood fill, 0.6 nozzle. Plate: PLA/PETG (the desk plate, with a tongue under the moved Pro Micro).
 //
 // The plate recesses into the stump underside in the same rectangle as in the desk shell, with the
 // same 4 bosses (M3x6). Around that rectangle a solid floor rises at 45° to the round cavity wall.
@@ -9,7 +9,7 @@
 //
 // Parts (printable without support):
 //   shell: stump, top on the bed                          x1
-//   plate: the desk enclosure bottom plate                x1
+//   plate: the desk plate with the Pro Micro tongue         x1
 // Export:
 //   openscad -D 'part="shell"' -o stump_shell.stl stump.scad
 //   openscad -D 'part="plate"' -o stump_plate.stl stump.scad
