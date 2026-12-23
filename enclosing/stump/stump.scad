@@ -7,6 +7,8 @@
 // Pro Micro moved back (pm_shift) on a plate tongue: its micro-USB socket sits just inside the rear bark, plug
 // through a short tunnel; knock-out SMA hole at the rear, in the gap between roots.
 //
+// Underside: 3 shallow pockets (grip_*) for non-slip silicone dots.
+//
 // Parts (printable without support):
 //   shell: stump, top on the bed                          x1
 //   plate: the desk plate with the Pro Micro tongue         x1
@@ -60,6 +62,12 @@ root_h = 14;
 root_hw = 25;      // angular half-width of a root (°)
 root_gap_a = 40;   // free sector at the rear (+Y), for the USB plug and the SMA socket
 root_seed = 5;
+
+/* [Feet] */
+grip_a = [30, 150, 270]; // non-slip silicone dots in the underside: angles (°), clear of the rear (USB, plate tongue)
+grip_r = 32;       // centre distance from the axis, in the solid ring between the plate recess and the bark
+grip_d = 8;
+grip_depth = 0.5;
 
 /* [Mesh] */
 n_a = 240;         // points per turn
@@ -202,6 +210,8 @@ module shell() {
       cylinder(d = sma[1], h = sqrt(r_furrow ^ 2 - (sma[0][0] - axis[0]) ^ 2) - sma[3]);
       translate([-sma[1] / 2, -sma[2] / 2, 0]) cube([sma[1], sma[2], stump_r]);
     }
+    // non-slip dots: shallow pockets in the underside for silicone
+    for (a = grip_a) translate([axis[0] + grip_r * cos(a), axis[1] + grip_r * sin(a), z0 - 1]) cylinder(d = grip_d, h = 1 + grip_depth, $fn = 48);
     // growth rings and cracks on the top
     translate([axis[0], axis[1], z1 - ring_depth]) linear_extrude(ring_depth + 1) { rings(); cracks(); }
   }
@@ -259,6 +269,12 @@ assert(sma_a <= root_gap_a / 2 || sma[0][1] - sma[1] / 2 > z0 + root_h, "SMA hol
 for (x = [-1, 1] * pm[1] / 2) assert(norm([pm[0] + x, pm[2]] - axis) + 1 <= r_cav, "Pro Micro against the inner wall");
 for (x = [-1, 1] * usb[2][0] / 2) assert(norm([pm[0] + x, pm[3]] - axis) + 0.3 <= r_cav, "USB socket in the inner wall");
 for (x = [0, 1], y = [0, 1]) let(t = rcv_tongue(pm_shift)) assert(norm([t[x][0], t[y][1]] - axis) + 2 * rcv_plate_clr() <= r_cav, "Plate tongue outside the cavity");
+function rect_gap(c, r) = norm([max(r[0][0] - c[0], 0, c[0] - r[1][0]), max(r[0][1] - c[1], 0, c[1] - r[1][1])]);
+for (a = grip_a) let(c = axis + grip_r * [cos(a), sin(a)], t = rcv_tongue(pm_shift)) {
+  assert(rect_gap(c, [[wall, wall], [box[0] - wall, box[1] - wall]]) >= grip_d / 2 + 1, "Non-slip dot in the plate recess");
+  assert(rect_gap(c, t) >= grip_d / 2 + 1 + rcv_plate_clr(), "Non-slip dot in the plate tongue recess");
+  assert(grip_r + grip_d / 2 + 1 <= r_furrow, "Non-slip dot through the bark");
+}
 assert(2 * PI * bark_wander[1] / bark_period[0] <= 1, "Bark ridges lean over 45°");
 assert(root_reach * PI / (2 * root_h) <= 1, "Root flare over 45°");
 assert(2 * (stump_r + root_reach) <= 220, "Larger than the Ender 3 plate");

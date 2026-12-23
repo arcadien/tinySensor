@@ -27,6 +27,8 @@ The two parts use different filaments, hence one plate each. In Orca, set the 0.
 
 The micro-USB plug goes 3.5–5.3 mm into the bark through a short tunnel at the rear. Not yet test-fitted with a real cable.
 
+Underside: 3 pockets Ø8 × 0.5 mm for non-slip silicone dots (`grip_*` in `stump.scad`).
+
 ## Screws and fixings
 
 | Use | Qty | Reference |
