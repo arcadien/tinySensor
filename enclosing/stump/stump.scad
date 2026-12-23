@@ -4,7 +4,8 @@
 //
 // The plate recesses into the stump underside in the same rectangle as in the desk shell, with the
 // same 4 bosses (M3x6). Around that rectangle a solid floor rises at 45° to the round cavity wall.
-// Micro-USB plug through a tunnel at the rear, knock-out SMA hole at the rear, in the gap between roots.
+// Pro Micro moved back (pm_shift) on a plate tongue: its micro-USB socket sits just inside the rear bark, plug
+// through a short tunnel; knock-out SMA hole at the rear, in the gap between roots.
 //
 // Parts (printable without support):
 //   shell: stump, top on the bed                          x1
@@ -32,6 +33,9 @@ bark_seed = 7;
 bark_wall = 2.4;   // minimum wall, under the furrows (4 perimeters at 0.6)
 bark_wander = [2, 4];   // sideways wander of a ridge (amplitude range, mm)...
 bark_period = [45, 90]; // ...over this height (range, mm): lean well under 45°
+
+/* [Boards] */
+pm_shift = 11;     // Pro Micro moved towards the rear from its desk spot: micro-USB socket close to the bark (RXB6 stays put)
 
 /* [Knot (screen)] */
 knot_face = [46, 20]; // flat vertical face carrying the screen
@@ -69,6 +73,7 @@ wall = rcv_wall();
 plate_t = rcv_plate_t();
 boss = rcv_boss();   // [boss_d, boss_h, pad_h, pilot_top, screw_pilot]
 usb = rcv_usb();     // [pm_x, usb_port_z, usb_plug]
+pm = rcv_pm(pm_shift);   // [centre X, width, rear edge Y, socket mouth Y], Pro Micro moved back
 sma = rcv_sma();     // [[x, z], d, flat, skin]
 oled = rcv_oled();   // [l, w, aa, aa_off, aa_off_y, pin_band, pin_relief, pad, win_m, pocket_clr, win_bevel]
 rx = rcv_rx();       // [x0, l, y, w]
@@ -141,13 +146,17 @@ module knot() {   // top and bottom at 45° (the top becomes an overhang when pr
   }
 }
 
-// air under the shell above the plate: the desk rectangle, widening at 45° from Z = 0 up to the cavity wall
+// air under the shell above the plate: the desk rectangle and the plate tongue under the moved Pro Micro,
+// each widening at 45° from Z = 0 up to the cavity wall
 module rect_air() {
-  in = [box[0] - 2 * wall, box[1] - 2 * wall];
-  translate([wall, wall, z0 - 1]) cube([in[0], in[1], 1 - z0 + eps]);   // plate recess
-  hull() {
-    translate([wall, wall, 0]) cube([in[0], in[1], eps]);
-    translate([wall - r_cav, wall - r_cav, r_cav]) cube([in[0] + 2 * r_cav, in[1] + 2 * r_cav, eps]);
+  t = rcv_tongue(pm_shift);
+  for (r = [[[wall, wall], [box[0] - wall, box[1] - wall]], [t[0] - [1, 1] * rcv_plate_clr(), t[1] + [1, 1] * rcv_plate_clr()]]) {
+    in = r[1] - r[0];
+    translate([r[0][0], r[0][1], z0 - 1]) cube([in[0], in[1], 1 - z0 + eps]);   // plate recess
+    hull() {
+      translate([r[0][0], r[0][1], 0]) cube([in[0], in[1], eps]);
+      translate([r[0][0] - r_cav, r[0][1] - r_cav, r_cav]) cube([in[0] + 2 * r_cav, in[1] + 2 * r_cav, eps]);
+    }
   }
 }
 
@@ -187,7 +196,7 @@ module shell() {
       hull() { oled_pocket(); translate([0, -sweep, -sweep]) oled_pocket(); }
     }
     // micro-USB plug: tunnel from the socket out through the rear
-    translate([usb[0] - usb[2][0] / 2, box[1] - wall - 1, usb[1] - usb[2][1] / 2]) cube([usb[2][0], stump_r + root_reach + 10, usb[2][1]]);
+    translate([usb[0] - usb[2][0] / 2, pm[3] - 1, usb[1] - usb[2][1] / 2]) cube([usb[2][0], stump_r + root_reach + 10, usb[2][1]]);
     // knock-out SMA socket at the rear: hole with a flat, skin left under the furrows
     translate([sma[0][0], axis[1], sma[0][1]]) rotate([-90, 0, 0]) intersection() {
       cylinder(d = sma[1], h = sqrt(r_furrow ^ 2 - (sma[0][0] - axis[0]) ^ 2) - sma[3]);
@@ -218,8 +227,8 @@ module cracks() {
 module oled_gauge() { knot_xf() oled_board(); }
 
 module gauges() {   // plate and boards in place
-  color("#c8c0a8") plate();
-  promicro(); rxb6(); oled_gauge();
+  color("#c8c0a8") plate(pm_shift);
+  promicro(pm_shift); rxb6(); oled_gauge();
 }
 
 module assembled() {
@@ -247,22 +256,26 @@ for (x = [-1, 1] * pocket[0], y = [-1, 1] * pocket[1]) assert(in_rrect([x, y], k
 for (a = root_a) assert(adist(a, 90) >= root_gap_a / 2 + root_hw, "Root in the rear gap");
 assert(usb_a <= root_gap_a / 2, "USB tunnel outside the rear gap");
 assert(sma_a <= root_gap_a / 2 || sma[0][1] - sma[1] / 2 > z0 + root_h, "SMA hole on a root");
+for (x = [-1, 1] * pm[1] / 2) assert(norm([pm[0] + x, pm[2]] - axis) + 1 <= r_cav, "Pro Micro against the inner wall");
+for (x = [-1, 1] * usb[2][0] / 2) assert(norm([pm[0] + x, pm[3]] - axis) + 0.3 <= r_cav, "USB socket in the inner wall");
+for (x = [0, 1], y = [0, 1]) let(t = rcv_tongue(pm_shift)) assert(norm([t[x][0], t[y][1]] - axis) + 2 * rcv_plate_clr() <= r_cav, "Plate tongue outside the cavity");
 assert(2 * PI * bark_wander[1] / bark_period[0] <= 1, "Bark ridges lean over 45°");
 assert(root_reach * PI / (2 * root_h) <= 1, "Root flare over 45°");
 assert(2 * (stump_r + root_reach) <= 220, "Larger than the Ender 3 plate");
 echo(str("Stump Ø", 2 * stump_r, " x ", stump_h, " mm, bounding box ", 2 * (stump_r + root_reach), " x ", 2 * (stump_r + root_reach), " x ", stump_h,
-  " mm; screen centre at ", oled_z, " mm; cavity Ø", 2 * r_cav));
+  " mm; screen centre at ", oled_z, " mm; cavity Ø", 2 * r_cav, "; USB plug goes ", axis[1] + r_furrow - pm[3], " to ",
+  axis[1] + stump_r - pm[3], " mm into the bark"));
 
 if (part == "shell") translate([0, 0, z1]) rotate([180, 0, 0]) shell();   // top on the bed
-else if (part == "plate") translate([0, 0, plate_t]) plate();
+else if (part == "plate") translate([0, 0, plate_t]) plate(pm_shift);
 else if (part == "open") {   // shell lifted above the plate and the boards
   translate([0, 0, stump_h + 10]) { color("#8a6a48") shell(); oled_gauge(); }
-  color("#c8c0a8") plate();
-  promicro(); rxb6();
+  color("#c8c0a8") plate(pm_shift);
+  promicro(pm_shift); rxb6();
 }
 else if (part == "cutaway") {   // shell cut through the axis, front to back: inner layout
   color("#8a6a48") difference() { shell(); translate([axis[0] - 2 * stump_r, axis[1] - 2 * stump_r, z0 - 1]) cube([2 * stump_r, 4 * stump_r, stump_h + 2]); }
-  color("#c8c0a8") plate();
-  promicro(); rxb6(); oled_gauge();
+  color("#c8c0a8") plate(pm_shift);
+  promicro(pm_shift); rxb6(); oled_gauge();
 }
 else assembled();

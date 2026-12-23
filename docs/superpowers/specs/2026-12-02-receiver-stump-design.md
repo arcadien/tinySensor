@@ -33,7 +33,7 @@ A rustic enclosure for the tinyDecoders receiver (Pro Micro, RXB6, OLED 0.91" 12
 ## Design
 
 - New file `enclosing/stump/stump.scad`, parts `shell` (wood fill, 0.6 nozzle) and the existing `plate` (PLA/PETG).
-- **Plate reused unchanged**: `use <../receiver/receiver.scad>` and call `plate()`. The stump underside has a rectangular recess with the same footprint as the desk shell and the same 4 bosses (M3 × 6). `receiver.scad` gets small accessor functions (box size, boss positions, board heights) so the stump does not copy its formulas.
+- **Plate reused, Pro Micro moved back** (2026-12-23): the desk plate with its Pro Micro rails moved 11 mm towards the rear on a tongue (`plate(pm_shift)`), so the micro-USB socket sits just inside the rear bark (plug 3.5–5.3 mm into the bark instead of ~16 mm). The RXB6 stays put: its supports flank the Pro Micro in X. Otherwise **plate reused unchanged**: `use <../receiver/receiver.scad>` and call `plate()`. The stump underside has a rectangular recess with the same footprint as the desk shell and the same 4 bosses (M3 × 6). `receiver.scad` gets small accessor functions (box size, boss positions, board heights) so the stump does not copy its formulas.
 - **Size**: about Ø80 × 70 mm (my call, to adjust once the screen height is placed): the rectangle (48 × 52) fits inside a Ø~72 circle plus walls; the screen sits above the RXB6 and the antenna.
 - **Bark**: radial profile with irregular vertical ridges (fixed-seed noise), depth 1.5–2 mm, ridges ≥ 2 mm wide; walls ≥ 2.4 mm under the furrows (4 perimeters at 0.6).
 - **Knot**: oval boss on the front, ~50 × 26 mm, rising 3–4 mm from the bark, flat vertical face carrying the OLED window (window, bevel, pin groove taken from the desk shell). Slopes of the boss ≤ 45°.
