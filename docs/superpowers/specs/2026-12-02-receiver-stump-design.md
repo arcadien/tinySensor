@@ -52,3 +52,10 @@ A rustic enclosure for the tinyDecoders receiver (Pro Micro, RXB6, OLED 0.91" 12
 ## Later
 
 Presence sensor eye, 2 × AAA bay and standalone battery receiver: `tinyDecoders/BACKLOG.md`, section *Standalone battery receiver*. Not in this enclosure version.
+
+**Mushroom on the stump** (idea, 2026-12-23): the mushroom sensor stands on top of the stump.
+- Fits as modelled: the stump top is flat, Ø76.4–80 (furrows–ridges); the mushroom's bed face is Ø50–57 (lopsided), about 10 mm margin all round when centred. Its bulb reaches Ø74–79 only at ~22 mm up, flush with the stump edge seen from above.
+- The top skin (3 mm, 2.4 under the rings, printed on the bed: solid layers) over the Ø71.6 cavity carries a few hundred grams without trouble.
+- Only without the mushroom's ground disc (`ground`, ~146 × 149 mm): twice the stump top.
+- To try: the mushroom's emitter ~5 cm from the RXB6 antenna; check its frames still decode (screen, RFLink), the RXB6 may saturate.
+- Option: a centring recess at the foot's diameter in the stump top (0.5–1 mm deep), at the cost of part of the inner rings; or silicone dots under the mushroom against sliding.
