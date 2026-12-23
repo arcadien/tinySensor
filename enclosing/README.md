@@ -30,6 +30,7 @@ Ready-to-slice parts: **one OrcaSlicer project per model**, next to its `.scad`,
 | `basic/shield.3mf` | Abri, Assiettes | Abri: Chapeau, Fond, Clip (optional); Assiettes: Assiette × 4 |
 | `basic/stand.3mf` | Mât, Pied | table stand, optional |
 | `receiver/receiver.3mf` | Pupitre | Coque, Fond |
+| `stump/stump.3mf` | Souche, Fond | Souche (wood fill, 0.6 nozzle), Fond (the receiver plate, PLA/PETG) |
 | `mushroom/mushroom.3mf` | Ailettes, Hat, White buttons, Ground, Divers, Foot, Support | Chapeau, Lamelles, Châssis, Pied, Sol, Berceau, Bouchon, Pois |
 
 Plate and object names are the ones in the Orca projects and in `update_3mf.py` (French, kept as identifiers).
