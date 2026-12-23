@@ -48,10 +48,10 @@
   - `rcv_rx() = [rx_x0, rx_l, rx_y, rx_w]`, `rcv_ant() = [ant[0], ant[1], ant_z]`
 - Also extract modules `promicro()`, `rxb6()`, `oled()` already exist: used as gauges by the stump assembly.
 
-- [ ] **Step 1: Baseline**: export `part="shell"` and `part="plate"` to `out/rcv_shell_before.stl`, `out/rcv_plate_before.stl`.
-- [ ] **Step 2: Add the functions** (one block `// ---------- accessors (used by stump/stump.scad) ----------`).
-- [ ] **Step 3: Verify**: re-export, `cmp` with the before STLs → identical. Expected: no diff, no warning.
-- [ ] **Step 4: Commit** `hw: receiver.scad accessors for the stump enclosure`, push.
+- [x] **Step 1: Baseline**: export `part="shell"` and `part="plate"` to `out/rcv_shell_before.stl`, `out/rcv_plate_before.stl`.
+- [x] **Step 2: Add the functions** (one block `// ---------- accessors (used by stump/stump.scad) ----------`).
+- [x] **Step 3: Verify**: re-export, `cmp` with the before STLs → identical. Expected: no diff, no warning. (Done 2026-12-23: plate byte-identical; shell same volume 14490.269 mm³ and bounding box, triangulation differs because OpenSCAD output depends on the source text, not only the geometry.)
+- [x] **Step 4: Commit** `hw: receiver.scad accessors for the stump enclosure`, push.
 
 ### Task 2: Stump shell geometry (`stump.scad`)
 

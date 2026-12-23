@@ -127,6 +127,21 @@ ant_z = rx_bz + rx_t + 2.5 + ant[1] / 2;          // antenna axis: 2.5 of stubs 
 sup_l = [sh_x0 - 0.3 - ergot[0], pm_x - pm_w / 2 - 0.3];   // left support (X)
 sup_r = [pm_x + pm_w / 2 + 0.3, sh_x1 + 0.3 + ergot[0]];   // right support (X)
 
+// ---------- accessors (used by stump/stump.scad) ----------
+// A file that `use`s this one sees its functions, not its variables.
+function rcv_box() = [box_w, box_d, box_h];
+function rcv_wall() = wall;
+function rcv_plate_t() = plate_t;
+function rcv_plate_clr() = plate_clr;
+function rcv_bosses() = bosses;
+function rcv_boss() = [boss_d, boss_h, pad_h, pilot_top, screw_pilot];
+function rcv_usb() = [pm_x, usb_port_z, usb_plug];
+function rcv_sma() = [sma_pos, sma_d, sma_flat, sma_skin];
+function rcv_stack_top() = ant_z + ant[1] / 2;   // top of the antenna
+function rcv_oled() = [oled_l, oled_w, oled_aa, oled_aa_off, oled_aa_off_y, oled_pin_band, oled_pin_relief, oled_pad, win_m, pocket_clr];
+function rcv_rx() = [rx_x0, rx_l, rx_y, rx_w];
+function rcv_ant() = [ant[0], ant[1], ant_z];
+
 // face frame: origin at the bottom of the outer face, Y along the slope, Z outwards
 module face_xf() { translate([0, 0, front_h]) rotate([face_a, 0, 0]) children(); }
 
