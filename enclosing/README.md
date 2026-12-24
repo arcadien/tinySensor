@@ -42,7 +42,10 @@ After changing a `.scad` (about 30 s, close the projects in Orca first):
 ```bash
 ./export.sh                  # every project
 ./export.sh basic/box.3mf    # or just one
+./export.sh --force stump/stump.3mf   # update a project painted in Orca: the paint is lost
 ```
+
+A project painted in Orca (fuzzy skin, supports, seams: stored per triangle; `stump.3mf`: texture on the outer bark) is skipped with a message, because the new meshes drop the paint. With `--force` it is updated and the paint must be redone in Orca.
 
 `export.sh` runs `update_3mf.py`, which re-exports each part and replaces its mesh in the project: plates, positions, rotations and Orca settings are kept, the previous project stays next to it as `<project>.3mf.bak` (ignored by git). A missing project is recreated, with the printer and filament settings of `mushroom.3mf` (Ender 3). Parts may only be rotated about Z in Orca, otherwise the script refuses to update them; a part deleted in Orca is reported, not put back. Per-object settings set when missing: mushroom cap outer brim 10 mm, 10 % infill; mushroom stem 6 walls; mushroom dots supports on from 45°, 5 mm brim. All the dots are one object, "Pois", on the White buttons plate.
 

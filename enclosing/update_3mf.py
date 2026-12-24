@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Orca projects (one per model, next to its .scad) updated from the .scad files, without touching the plates.
 
-Usage: python3 update_3mf.py [model/project.3mf ...]   (default: every project in PROJECTS)
+Usage: python3 update_3mf.py [--force] [model/project.3mf ...]   (default: every project in PROJECTS)
+
+A project with paint done in Orca (fuzzy skin, supports, seams, colours: stored per triangle) is skipped:
+new meshes drop the paint. --force updates it anyway; the paint must then be redone in Orca.
 
 Existing project: each object is matched by its name (parts); its mesh is re-exported by OpenSCAD and
 replaced in place, re-centred the way Orca does, keeping its position and orientation (the bottom stays on
@@ -334,6 +337,16 @@ def update(path, spec):
           + ("" if created else f"; previous file: {path.name}.bak"))
 
 
-targets = [Path(a) for a in sys.argv[1:]] or [(HERE / s["scad"]).parent / n for n, s in PROJECTS.items()]
+def painted(path):   # Orca paint attributes (paint_fuzzy_skin, paint_supports, paint_color...) on the triangles
+    with zipfile.ZipFile(path) as z:
+        return any(b"paint_" in z.read(n) for n in z.namelist() if n.startswith("3D/") and n.endswith(".model"))
+
+
+args = sys.argv[1:]
+force = "--force" in args
+targets = [Path(a) for a in args if a != "--force"] or [(HERE / s["scad"]).parent / n for n, s in PROJECTS.items()]
 for p in targets:
+    if p.exists() and not force and painted(p):
+        print(f"{p.name}: skipped, painted in Orca (the new meshes would drop the paint); --force to update anyway")
+        continue
     update(p, PROJECTS[p.name])
