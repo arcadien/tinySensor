@@ -127,8 +127,46 @@ ant_z = rx_bz + rx_t + 2.5 + ant[1] / 2;          // antenna axis: 2.5 of stubs 
 sup_l = [sh_x0 - 0.3 - ergot[0], pm_x - pm_w / 2 - 0.3];   // left support (X)
 sup_r = [pm_x + pm_w / 2 + 0.3, sh_x1 + 0.3 + ergot[0]];   // right support (X)
 
+// ---------- accessors (used by stump/stump.scad) ----------
+// A file that `use`s this one sees its functions, not its variables.
+function rcv_box() = [box_w, box_d, box_h];
+function rcv_wall() = wall;
+function rcv_plate_t() = plate_t;
+function rcv_plate_clr() = plate_clr;
+function rcv_bosses() = bosses;
+function rcv_boss() = [boss_d, boss_h, pad_h, pilot_top, screw_pilot];
+function rcv_usb() = [pm_x, usb_port_z, usb_plug];
+function rcv_pm(pm_shift = 0) = [pm_x, pm_w, pm_y1 + pm_shift, pm_y1 + pm_shift + usb_over];   // centre X, width, rear edge, socket mouth
+function rcv_tongue(pm_shift = 0) = [   // plate under the rails, [[x0, y0], [x1, y1]]
+  [pm_x - pm_row / 2 - rail_w / 2 - 1, pm_y + pm_shift + pm_pin_off - (pm_pins - 1) * pm_pitch / 2 - rail_w / 2 - 1],
+  [pm_x + pm_row / 2 + rail_w / 2 + 1, pm_y + pm_shift + pm_pin_off + (pm_pins - 1) * pm_pitch / 2 + rail_w / 2 + 1]];
+function rcv_sma() = [sma_pos, sma_d, sma_flat, sma_skin];
+function rcv_stack_top() = ant_z + ant[1] / 2;   // top of the antenna
+function rcv_oled() = [oled_l, oled_w, oled_aa, oled_aa_off, oled_aa_off_y, oled_pin_band, oled_pin_relief, oled_pad, win_m, pocket_clr, win_bevel];
+function rcv_rx() = [rx_x0, rx_l, rx_y, rx_w];
+function rcv_ant() = [ant[0], ant[1], ant_z];
+
 // face frame: origin at the bottom of the outer face, Y along the slope, Z outwards
 module face_xf() { translate([0, 0, front_h]) rotate([face_a, 0, 0]) children(); }
+
+// ---------- screen cuts (also used by stump/stump.scad) ----------
+// Origin at the screen board centre on the outer face of the wall, X right, Y up (towards the top of the screen), Z out.
+module oled_pocket() {   // board pocket, from inside
+  translate([-oled_l / 2 - pocket_clr, -oled_w / 2 - pocket_clr, -wall - oled_pad - 1]) cube([oled_l + 2 * pocket_clr, oled_w + 2 * pocket_clr, oled_pad + 1 - 0.8 + eps]);
+}
+module oled_cuts() {
+  wx = oled_aa[0] + 2 * win_m;
+  wy = oled_aa[1] + 2 * win_m;
+  translate([oled_aa_off - wx / 2, oled_aa_off_y - wy / 2, -wall - 1]) cube([wx, wy, wall + 2]);
+  // 45° bevel on the sides and the top; bottom edge square: bevelled, it would become a ceiling when printing (shell upside down)
+  hull() {
+    translate([oled_aa_off - wx / 2, oled_aa_off_y - wy / 2, -wall - 0.8]) cube([wx, wy, eps]);
+    translate([oled_aa_off - wx / 2 - win_bevel, oled_aa_off_y - wy / 2, 0]) cube([wx + 2 * win_bevel, wy + win_bevel, 1]);
+  }
+  oled_pocket();
+  // groove for the pin solder joints (on the left, almost as high as the glass): 1 mm deeper than the pocket
+  translate([-oled_l / 2 - pocket_clr, -oled_w / 2 - pocket_clr, -wall - 0.8 - eps]) cube([oled_pin_band + pocket_clr, oled_w + 2 * pocket_clr, oled_pin_relief + eps]);
+}
 
 // ---------- shell ----------
 module body(off = 0) {   // off: inset (inside); every edge rounded (convex profile: fast minkowski)
@@ -176,17 +214,7 @@ module shell() {
     }
     for (p = bosses) translate([p[0], p[1], pad_h - eps]) cylinder(d = screw_pilot, h = pilot_top - pad_h);
     // screen window and board pocket (glass flush under the face)
-    face_xf() {
-      translate([box_w / 2 + oled_aa_off - oled_aa[0] / 2 - win_m, face_len / 2 + oled_aa_off_y - oled_aa[1] / 2 - win_m, -wall - 1]) cube([oled_aa[0] + 2 * win_m, oled_aa[1] + 2 * win_m, wall + 2]);
-      // 45° bevel on the sides and the top; bottom edge square: bevelled, it would become a ceiling when printing (shell upside down)
-      hull() {
-        translate([box_w / 2 + oled_aa_off - oled_aa[0] / 2 - win_m, face_len / 2 + oled_aa_off_y - oled_aa[1] / 2 - win_m, -wall - 0.8]) cube([oled_aa[0] + 2 * win_m, oled_aa[1] + 2 * win_m, eps]);
-        translate([box_w / 2 + oled_aa_off - oled_aa[0] / 2 - win_m - win_bevel, face_len / 2 + oled_aa_off_y - oled_aa[1] / 2 - win_m, 0]) cube([oled_aa[0] + 2 * win_m + 2 * win_bevel, oled_aa[1] + 2 * win_m + win_bevel, 1]);
-      }
-      translate([box_w / 2 - oled_l / 2 - pocket_clr, face_len / 2 - oled_w / 2 - pocket_clr, -wall - oled_pad - 1]) cube([oled_l + 2 * pocket_clr, oled_w + 2 * pocket_clr, oled_pad + 1 - 0.8 + eps]);
-      // groove for the pin solder joints (on the left, almost as high as the glass): 1 mm deeper than the pocket
-      translate([box_w / 2 - oled_l / 2 - pocket_clr, face_len / 2 - oled_w / 2 - pocket_clr, -wall - 0.8 - eps]) cube([oled_pin_band + pocket_clr, oled_w + 2 * pocket_clr, oled_pin_relief + eps]);
-    }
+    face_xf() translate([box_w / 2, face_len / 2, 0]) oled_cuts();
     // micro-USB socket
     translate([pm_x - usb_plug[0] / 2, box_d - wall - 1, usb_port_z - usb_plug[1] / 2]) cube([usb_plug[0], wall + 2, usb_plug[1]]);
     // knock-out SMA socket: hole with a flat, skin on the outside
@@ -198,13 +226,15 @@ module shell() {
 }
 
 // ---------- plate ----------
-module plate() {
+// pm_shift: Pro Micro moved towards the rear by this much (stump enclosure); the plate grows a tongue under its rails
+module plate(pm_shift = 0) {
   difference() {
     union() {
       // plate recessed between the walls, flush with the bottom of the shell
       translate([wall + plate_clr, wall + plate_clr, -plate_t]) linear_extrude(plate_t) offset(r = 0.5) offset(delta = -0.5) square([box_w - 2 * (wall + plate_clr), box_d - 2 * (wall + plate_clr)]);
+      if (pm_shift > 0) let(t = rcv_tongue(pm_shift)) translate([t[0][0], t[0][1], -plate_t]) cube([t[1][0] - t[0][0], t[1][1] - t[0][1], plate_t]);
       // rails: the Pro Micro pins plug in, their plastic rests on top
-      for (sx = [-1, 1]) translate([pm_x + sx * pm_row / 2 - rail_w / 2, pm_y + pm_pin_off - (pm_pins - 1) * pm_pitch / 2 - rail_w / 2, 0])
+      for (sx = [-1, 1]) translate([pm_x + sx * pm_row / 2 - rail_w / 2, pm_y + pm_shift + pm_pin_off - (pm_pins - 1) * pm_pitch / 2 - rail_w / 2, 0])
         cube([rail_w, (pm_pins - 1) * pm_pitch + rail_w, rail_h]);
       // pads under the bosses: the screw head sinks into them
       intersection() {
@@ -219,7 +249,7 @@ module plate() {
       translate([sup_r[1] - ergot[0], rx_y + 0.5, 0]) cube([ergot[0], rx_w - 1, rx_z + ergot[1]]);
     }
     for (sx = [-1, 1], i = [0 : pm_pins - 1])
-      translate([pm_x + sx * pm_row / 2, pm_y + pm_pin_off + (i - (pm_pins - 1) / 2) * pm_pitch, -rail_sink]) cylinder(d = rail_hole, h = rail_h + rail_sink + 1, $fn = 12);
+      translate([pm_x + sx * pm_row / 2, pm_y + pm_shift + pm_pin_off + (i - (pm_pins - 1) / 2) * pm_pitch, -rail_sink]) cylinder(d = rail_hole, h = rail_h + rail_sink + 1, $fn = 12);
     for (p = bosses) translate([p[0], p[1], -plate_t - 1]) {
       cylinder(d = screw_clear, h = plate_t + pad_h + 2);
       cylinder(d = screw_head[0] + 0.4, h = cb_h + 1);   // counterbore: recessed head
@@ -228,13 +258,15 @@ module plate() {
 }
 
 // ---------- modules (gauges) ----------
-module promicro() {
-  translate([pm_x - pm_w / 2, pm_y1 - pm_l, pm_z]) {
-    color("#1a5fa0") cube([pm_w, pm_l, pm_t]);
-    color("#222") translate([4, 8, pm_t]) cube([10, 10, pm_comp]);
-    color("Silver") translate([pm_w / 2 - usb_port[0] / 2, pm_l - 5 + usb_over, pm_t]) cube([usb_port[0], 5, usb_port[1]]);
+module promicro(pm_shift = 0) {
+  translate([0, pm_shift, 0]) {
+    translate([pm_x - pm_w / 2, pm_y1 - pm_l, pm_z]) {
+      color("#1a5fa0") cube([pm_w, pm_l, pm_t]);
+      color("#222") translate([4, 8, pm_t]) cube([10, 10, pm_comp]);
+      color("Silver") translate([pm_w / 2 - usb_port[0] / 2, pm_l - 5 + usb_over, pm_t]) cube([usb_port[0], 5, usb_port[1]]);
+    }
+    for (sx = [-1, 1]) color("#222") translate([pm_x + sx * pm_row / 2 - 1.27, pm_y + pm_pin_off - pm_pins * pm_pitch / 2, pm_z - pm_spacer]) cube([2.54, pm_pins * pm_pitch, pm_spacer]);
   }
-  for (sx = [-1, 1]) color("#222") translate([pm_x + sx * pm_row / 2 - 1.27, pm_y + pm_pin_off - pm_pins * pm_pitch / 2, pm_z - pm_spacer]) cube([2.54, pm_pins * pm_pitch, pm_spacer]);
 }
 module rxb6() {
   color("#2a7a3a") translate([rx_x0, rx_y, rx_bz]) cube([rx_l, rx_w, rx_t]);
@@ -242,12 +274,13 @@ module rxb6() {
   color("Silver") translate([rx_x0 + rx_q_x0, rx_y + rx_w - rx_q[1], rx_bz - rx_q[2]]) cube([rx_q[0], rx_q[1], rx_q[2]]);
   color("Gold") translate([rx_x + rx_l / 2 - ant[0], rx_y + rx_w / 2, ant_z]) rotate([0, 90, 0]) cylinder(d = ant[1], h = ant[0]);   // helical lying down, ANT side
 }
-module oled() {
-  face_xf() translate([box_w / 2 - oled_l / 2, face_len / 2 - oled_w / 2, -wall - oled_t - oled_glass]) {
+module oled_board() {   // origin at the board centre on the outer face of the wall, X right, Y up, Z out
+  translate([-oled_l / 2, -oled_w / 2, -wall - oled_t - oled_glass]) {
     color("#1a1a1a") cube([oled_l, oled_w, oled_t]);
     color("#203060") translate([oled_l / 2 + oled_aa_off - oled_aa[0] / 2 - 3, 0.5, oled_t]) cube([oled_aa[0] + 6, oled_w - 1, oled_glass]);
   }
 }
+module oled() { face_xf() translate([box_w / 2, face_len / 2, 0]) oled_board(); }
 
 module assembled() {
   color("#e8e2d0", 0.45) shell();
