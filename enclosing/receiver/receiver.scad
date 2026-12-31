@@ -154,14 +154,15 @@ module face_xf() { translate([0, 0, front_h]) rotate([face_a, 0, 0]) children();
 module oled_pocket() {   // board pocket, from inside
   translate([-oled_l / 2 - pocket_clr, -oled_w / 2 - pocket_clr, -wall - oled_pad - 1]) cube([oled_l + 2 * pocket_clr, oled_w + 2 * pocket_clr, oled_pad + 1 - 0.8 + eps]);
 }
-module oled_cuts() {
+module oled_cuts(bevel_bottom = false) {   // bevel_bottom: also bevel the bottom edge (stump: printed top down, so it is a 45° overhang)
   wx = oled_aa[0] + 2 * win_m;
   wy = oled_aa[1] + 2 * win_m;
   translate([oled_aa_off - wx / 2, oled_aa_off_y - wy / 2, -wall - 1]) cube([wx, wy, wall + 2]);
-  // 45° bevel on the sides and the top; bottom edge square: bevelled, it would become a ceiling when printing (shell upside down)
+  // 45° bevel on the sides and the top; desk: bottom edge square, bevelled it would become a ceiling when printing (shell upside down)
+  bb = bevel_bottom ? win_bevel : 0;
   hull() {
     translate([oled_aa_off - wx / 2, oled_aa_off_y - wy / 2, -wall - 0.8]) cube([wx, wy, eps]);
-    translate([oled_aa_off - wx / 2 - win_bevel, oled_aa_off_y - wy / 2, 0]) cube([wx + 2 * win_bevel, wy + win_bevel, 1]);
+    translate([oled_aa_off - wx / 2 - win_bevel, oled_aa_off_y - wy / 2 - bb, 0]) cube([wx + 2 * win_bevel, wy + win_bevel + bb, 1]);
   }
   oled_pocket();
   // groove for the pin solder joints (on the left, almost as high as the glass): 1 mm deeper than the pocket

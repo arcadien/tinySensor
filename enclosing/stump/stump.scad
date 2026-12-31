@@ -198,9 +198,9 @@ module shell() {
       bosses();
     }
     for (p = rcv_bosses()) translate([p[0], p[1], boss[2] - eps]) cylinder(d = boss[4], h = boss[3] - boss[2]);
-    // screen window, bevel, pocket and pin groove as on the desk face; the pocket opens down into the cavity at 45°
+    // screen window, pocket and pin groove as on the desk face, bevel on all 4 edges; the pocket opens down into the cavity at 45°
     knot_xf() {
-      oled_cuts();
+      oled_cuts(bevel_bottom = true);
       hull() { oled_pocket(); translate([0, -sweep, -sweep]) oled_pocket(); }
     }
     // micro-USB plug: tunnel from the socket out through the rear
@@ -251,7 +251,7 @@ function in_rrect(p, size, r, m) = let(q = [max(abs(p[0]) - (size[0] / 2 - r), 0
   norm(q) <= r - m && abs(p[0]) <= size[0] / 2 - m && abs(p[1]) <= size[1] / 2 - m;
 win = [oled[2][0] + 2 * oled[8], oled[2][1] + 2 * oled[8]];
 win_x = [oled[3] - win[0] / 2 - oled[10], oled[3] + win[0] / 2 + oled[10]];   // window + bevel on the face
-win_y = [oled[4] - win[1] / 2, oled[4] + win[1] / 2 + oled[10]];
+win_y = [oled[4] - win[1] / 2 - oled[10], oled[4] + win[1] / 2 + oled[10]];
 pocket = [oled[0] / 2 + oled[9], oled[1] / 2 + oled[9]];
 usb_a = asin((max(abs(usb[0] - usb[2][0] / 2 - axis[0]), abs(usb[0] + usb[2][0] / 2 - axis[0]))) / r_furrow);
 sma_a = asin((abs(sma[0][0] - axis[0]) + sma[1] / 2) / r_furrow);
