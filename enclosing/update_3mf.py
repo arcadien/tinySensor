@@ -80,7 +80,7 @@ PROJECTS = {
         "parts": {"Coque": ['part="shell"'], "Fond": ['part="plate"']},
         "plates": [("Pupitre", ["Coque", "Fond"])],
     },
-    "stump.3mf": {   # tinyDecoders receiver tree-stump enclosure: shell in wood fill (0.6 nozzle, set the profile in Orca)
+    "stump.3mf": {   # tinyDecoders receiver tree-stump enclosure: shell in wood fill (0.4 nozzle, set the profile in Orca)
         "scad": "stump/stump.scad",
         "parts": {"Souche": ['part="shell"'], "Fond": ['part="plate"']},
         "plates": [("Souche", ["Souche"]), ("Fond", ["Fond"])],   # two materials: one plate each

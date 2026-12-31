@@ -20,10 +20,10 @@ Orca project: `stump.3mf`, plates Souche (object Souche) and Fond (object Fond),
 
 | Part | Material | Print |
 |---|---|---|
-| Souche (shell) | wood fill, 0.6 nozzle | top on the bed, no support, 4 walls (the bark is 2.4 mm under the furrows; set in the project) |
+| Souche (shell) | wood fill, 0.4 nozzle | top on the bed, no support, 4 walls and 0.2 mm layers (set on the object in the project); the bark is 2.4 mm under the furrows, the walls fill about 1.8 mm of it |
 | Fond (plate) | PLA/PETG | as printed; the desk plate with a tongue under the Pro Micro, moved 11 mm back (`pm_shift`) |
 
-The two parts use different filaments, hence one plate each. In Orca, set the 0.6 nozzle and wood fill profile on Souche.
+The two parts use different filaments, hence one plate each. In Orca, set the 0.4 nozzle and wood fill profile on Souche.
 
 The micro-USB plug goes 3.5–5.3 mm into the bark through a short tunnel at the rear. Not yet test-fitted with a real cable.
 

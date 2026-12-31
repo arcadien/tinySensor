@@ -1,6 +1,6 @@
 // tinyDecoders receiver "tree stump" enclosure: same electronics, wiring, screws and bottom plate
 // as the desk enclosure (../receiver/receiver.scad), screen in a knot on the side of the stump.
-// Units: mm. Shell: wood fill, 0.6 nozzle. Plate: PLA/PETG (the desk plate, with a tongue under the moved Pro Micro).
+// Units: mm. Shell: wood fill, 0.4 nozzle. Plate: PLA/PETG (the desk plate, with a tongue under the moved Pro Micro).
 //
 // The plate recesses into the stump underside in the same rectangle as in the desk shell, with the
 // same 4 bosses (M3x6). Around that rectangle a solid floor rises at 45° to the round cavity wall.
@@ -32,7 +32,7 @@ top_skin = 3;      // top above the cavity: 2.4 left under the engraved rings
 bark_depth = 1.8;  // ridge top -> furrow bottom
 bark_ridges = 23;
 bark_seed = 7;
-bark_wall = 2.4;   // minimum wall, under the furrows (4 perimeters at 0.6)
+bark_wall = 2.4;   // minimum wall, under the furrows (4 perimeters at 0.6; at 0.45 lines, 4 walls + infill)
 bark_wander = [2, 4];   // sideways wander of a ridge (amplitude range, mm)...
 bark_period = [45, 90]; // ...over this height (range, mm): lean well under 45°
 
